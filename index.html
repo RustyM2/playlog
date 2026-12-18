@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0f1115" id="themeColorMeta">
+  <title>PlayLog — Личный трекер игр и кино</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand-group">
+        <button
+          class="btn btn-ghost sidebar-toggle-btn"
+          id="sidebarToggleBtn"
+          type="button"
+          aria-label="Открыть меню"
+          aria-expanded="false"
+          aria-controls="appSidebar"
+        >☰<span class="backup-dot backup-dot-corner" id="topbarBackupDot" hidden aria-hidden="true"></span></button>
+        <span class="brand-title">PlayLog</span>
+        <span class="stats-summary" id="statsSummary">0 записей</span>
+      </div>
+
+      <div class="topbar-actions">
+        <button class="btn btn-primary" id="openAddBtn" type="button">
+          <span class="btn-add-plus">+</span>
+          <span class="btn-add-label" id="openAddLabel">Добавить игру</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Выдвижное боковое меню (сайдбар) -->
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <aside class="sidebar-drawer" id="appSidebar" aria-label="Боковое меню" hidden>
+    <div class="sidebar-header">
+      <span class="brand-title">PlayLog</span>
+      <button class="icon-close" id="closeSidebarBtn" type="button" aria-label="Закрыть меню">&times;</button>
+    </div>
+
+    <div class="sidebar-body">
+      <div class="sidebar-section">
+        <span class="sidebar-section-title">Разделы</span>
+        <nav class="sidebar-nav" id="sidebarNav">
+          <button class="sidebar-nav-btn active" type="button" data-section="games">
+            <span>Игры</span>
+            <span class="mode-count" id="sidebarGamesCount">0</span>
+          </button>
+          <button class="sidebar-nav-btn" type="button" data-section="movies">
+            <span>Фильмы и сериалы</span>
+            <span class="mode-count" id="sidebarMoviesCount">0</span>
+          </button>
+          <button class="sidebar-nav-btn" type="button" data-section="music">
+            <span>Музыка</span>
+            <span class="mode-count" id="sidebarMusicCount">0</span>
+          </button>
+          <button class="sidebar-nav-btn" type="button" data-section="notes">
+            <span>Заметки</span>
+            <span class="mode-count" id="sidebarNotesCount">0</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="sidebar-section sidebar-footer">
+        <span class="sidebar-section-title">Действия</span>
+        <button class="sidebar-action-btn" id="sidebarBulkBtn" type="button">Добавить списком</button>
+        <button class="sidebar-action-btn" id="sidebarStatsBtn" type="button">Статистика</button>
+        <button class="sidebar-action-btn" id="sidebarSettingsBtn" type="button">
+          <span>Бэкап и настройки</span>
+          <span class="backup-dot" id="sidebarBackupDot" hidden aria-hidden="true"></span>
+        </button>
+        <button class="sidebar-action-btn" id="sidebarTrashBtn" type="button">
+          <span>Корзина</span>
+          <span class="mode-count" id="sidebarTrashCount">0</span>
+        </button>
+        <button class="sidebar-action-btn" id="sidebarThemeBtn" type="button">Светлая тема</button>
+      </div>
+
+      <div class="sidebar-sync-bar" id="sidebarSyncBar">
+        <button class="sidebar-sync-btn" id="sidebarSyncBtn" type="button" title="Статус синхронизации">
+          <span class="sync-status-dot is-local" id="sidebarSyncDot" aria-hidden="true"></span>
+          <span class="sync-status-label" id="sidebarSyncLabel">Локально</span>
+        </button>
+        <button class="btn btn-ghost btn-compact sync-refresh-btn" id="sidebarSyncRefreshBtn" type="button" title="Синхронизировать сейчас" aria-label="Синхронизировать сейчас">↻</button>
+      </div>
+    </div>
+  </aside>
+
+  <main class="container workspace">
+    <!-- Переключатель подразделов для Игр -->
+    <nav class="mode-switcher" id="gameModeSwitcher" aria-label="Подразделы игр">
+      <button class="mode-tab active" type="button" data-mode="story" aria-pressed="true">
+        Сюжетные <span class="mode-count" id="storyModeCount">0</span>
+      </button>
+      <button class="mode-tab mode-tab-session" type="button" data-mode="session" aria-pressed="false">
+        Сессионные <span class="mode-count" id="sessionModeCount">0</span>
+      </button>
+    </nav>
+
+    <!-- Переключатель подразделов для Кино -->
+    <nav class="mode-switcher" id="movieModeSwitcher" aria-label="Подразделы кино" hidden>
+      <button class="mode-tab active" type="button" data-movie-mode="movie" aria-pressed="true">
+        Фильмы <span class="mode-count" id="movieModeCount">0</span>
+      </button>
+      <button class="mode-tab" type="button" data-movie-mode="series" aria-pressed="false">
+        Сериалы <span class="mode-count" id="seriesModeCount">0</span>
+      </button>
+    </nav>
+
+    <!-- Панель папок для Музыки -->
+    <div class="music-folder-bar" id="musicFolderBar" hidden>
+      <nav class="mode-switcher music-folder-tabs" id="musicFolderTabs" aria-label="Папки музыки"></nav>
+      <div class="music-folder-actions" id="musicFolderActions" hidden>
+        <button class="btn btn-ghost btn-compact" id="renameMusicFolderBtn" type="button">Переименовать</button>
+        <button class="btn btn-danger btn-compact" id="deleteMusicFolderBtn" type="button">Удалить папку</button>
+      </div>
+    </div>
+
+    <!-- Быстрое создание заметки (Google Keep стиль) -->
+    <section class="notes-quick-create" id="notesQuickCreate" hidden aria-label="Быстрая заметка">
+      <form id="noteQuickForm" class="note-quick-form">
+        <input
+          id="noteQuickTitleInput"
+          type="text"
+          class="note-quick-title"
+          placeholder="Заголовок (необязательно)"
+        >
+        <textarea
+          id="noteQuickTextInput"
+          class="note-quick-text"
+          rows="3"
+          placeholder="Текст заметки... (Ctrl+Enter — сохранить)"
+        ></textarea>
+        <div class="note-quick-footer">
+          <div class="note-quick-tag-wrap">
+            <input
+              id="noteQuickTagInput"
+              type="text"
+              class="note-quick-tag"
+              list="noteTagSuggestions"
+              placeholder="Тег (необязательно)"
+              aria-label="Тег заметки"
+            >
+            <div class="genre-chips" id="noteQuickTagChips"></div>
+          </div>
+          <button class="btn btn-primary btn-compact" type="submit">Сохранить</button>
+        </div>
+        <datalist id="noteTagSuggestions"></datalist>
+      </form>
+    </section>
+
+    <section class="toolbar" aria-label="Фильтры и управление списком">
+      <div class="status-tabs" id="statusTabs" role="tablist" aria-label="Фильтр по статусу"></div>
+
+      <div class="toolbar-controls">
+        <div class="search-group">
+          <div class="search-box">
+            <input
+              id="searchInput"
+              type="search"
+              placeholder="Поиск по названию, жанру или отзыву (/)..."
+              aria-label="Поиск записей"
+            >
+          </div>
+          <button class="btn btn-ghost btn-compact" id="resetFiltersBtn" type="button" hidden>
+            Сбросить
+          </button>
+        </div>
+
+        <div class="filters-group">
+          <select id="platformFilterSelect" aria-label="Фильтр по платформе">
+            <option value="all">Все платформы</option>
+          </select>
+
+          <select id="movieYearFilterSelect" aria-label="Фильтр по году выхода" hidden>
+            <option value="all">Все годы</option>
+          </select>
+
+          <select id="genreFilterSelect" aria-label="Фильтр по жанру">
+            <option value="all">Все жанры</option>
+          </select>
+
+          <select id="extraFilterSelect" aria-label="Дополнительный фильтр">
+            <option value="all">Все записи</option>
+            <option value="unrated">Без оценки</option>
+            <option value="nocover">Без обложки</option>
+            <option value="platinum" data-games-story-only="1">Только 100%</option>
+          </select>
+
+          <select id="sortSelect" aria-label="Сортировка">
+            <option value="newest">Сначала новые</option>
+            <option value="rating_desc" data-has-rating="1">По оценке (убыв.)</option>
+            <option value="rating_asc" data-has-rating="1">По оценке (возр.)</option>
+            <option value="hours_desc" data-games-story-only="1">По часам (убыв.)</option>
+            <option value="hours_asc" data-games-story-only="1">По часам (возр.)</option>
+            <option value="year_desc" data-movies-only="1">По году (новые)</option>
+            <option value="year_asc" data-movies-only="1">По году (старые)</option>
+            <option value="title_asc">По названию (А–Я)</option>
+            <option value="title_desc">По названию (Я–А)</option>
+          </select>
+
+          <button class="btn btn-secondary btn-compact" id="randomItemBtn" type="button" title="Выбрать случайную запись">
+            Случайная
+          </button>
+
+          <button class="btn btn-ghost btn-compact" id="copyListBtn" type="button" title="Скопировать отфильтрованный список для Telegram">
+            Копировать список
+          </button>
+
+          <div class="view-switch" id="viewSwitchGroup" role="group" aria-label="Режим отображения">
+            <button class="view-btn active" id="viewGridBtn" type="button">Карточки</button>
+            <button class="view-btn" id="viewTableBtn" type="button">Таблица</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="itemsContainer" aria-live="polite"></section>
+  </main>
+
+  <!-- Модальное окно добавления / редактирования игры -->
+  <div class="modal-backdrop" id="gameModal" hidden>
+    <div class="modal" id="gameModalDialog" role="dialog" aria-modal="true" aria-labelledby="gameModalTitle">
+      <div class="modal-header">
+        <h2 id="gameModalTitle">Добавить игру</h2>
+        <button class="icon-close" id="closeGameModalBtn" type="button" aria-label="Закрыть">&times;</button>
+      </div>
+
+      <form id="gameForm" class="modal-body">
+        <input id="gameIdInput" type="hidden">
+
+        <div class="field">
+          <label for="gameTitleInput">Название игры</label>
+          <div class="input-with-btn">
+            <input
+              id="gameTitleInput"
+              type="text"
+              required
+              placeholder="Например, Mordhau, The Witcher 3, League of Legends..."
+            >
+            <button class="btn btn-secondary" id="searchCoverBtn" type="button">Найти обложку</button>
+          </div>
+          <p class="field-hint" id="coverSearchStatus">
+            Нажми «Найти обложку» (поиск по базе игр), вставь ссылку, перетащи файл или нажми Ctrl+V.
+          </p>
+        </div>
+
+        <div class="cover-results" id="coverResults" hidden></div>
+        <div class="cover-search-links" id="coverSearchLinks" hidden></div>
+
+        <div class="cover-editor">
+          <div class="cover-dropzone" id="coverPreviewBox" tabindex="0" role="button" aria-label="Загрузить обложку с компьютера">
+            <img id="coverPreviewImg" alt="Предпросмотр обложки" hidden>
+            <div class="cover-placeholder" id="coverPlaceholder">
+              <span>Нет обложки</span>
+              <small>Перетащи картинку, нажми Enter или Ctrl+V</small>
+            </div>
+          </div>
+
+          <div class="cover-inputs">
+            <div class="field">
+              <label for="coverUrlInput">Ссылка на обложку (URL)</label>
+              <input id="coverUrlInput" type="url" placeholder="https://...">
+            </div>
+
+            <div class="cover-file-actions">
+              <label class="btn btn-secondary file-label" for="coverFileInput">Загрузить с ПК</label>
+              <input id="coverFileInput" type="file" accept="image/*" hidden>
+              <button class="btn btn-ghost" id="clearCoverBtn" type="button">Убрать</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="field-label">Тип игры</span>
+          <div class="type-toggle" id="gameTypeSwitch" role="group" aria-label="Тип игры">
+            <button class="type-toggle-btn active" type="button" data-game-type="story">Сюжетная</button>
+            <button class="type-toggle-btn" type="button" data-game-type="session">Сессионная</button>
+          </div>
+        </div>
+
+        <div class="fields-row">
+          <div class="field" id="statusFieldWrapper">
+            <label for="gameStatusSelect">Статус</label>
+            <select id="gameStatusSelect">
+              <option value="playing">Играю</option>
+              <option value="completed" selected>Пройдено</option>
+              <option value="planned">В планах</option>
+              <option value="dropped">Дропнул</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="gamePlatformInput">Платформа</label>
+            <input
+              id="gamePlatformInput"
+              type="text"
+              list="platformSuggestions"
+              placeholder="PC, PS5, Switch..."
+            >
+            <datalist id="platformSuggestions">
+              <option value="PC">
+              <option value="PlayStation 5">
+              <option value="Nintendo Switch">
+              <option value="Steam Deck">
+              <option value="Xbox Series X">
+            </datalist>
+          </div>
+
+          <div class="field" id="hoursFieldWrapper">
+            <label for="gameHoursInput">Часов</label>
+            <input id="gameHoursInput" type="number" min="0" step="0.5" placeholder="0">
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="gameGenreInput">Жанр / теги (через запятую)</label>
+          <input
+            id="gameGenreInput"
+            type="text"
+            list="genreSuggestions"
+            placeholder="RPG, Шутер, Инди..."
+          >
+          <datalist id="genreSuggestions"></datalist>
+          <div class="genre-chips" id="genreQuickTags"></div>
+        </div>
+
+        <div class="fields-row-two">
+          <div class="field">
+            <label for="gameLinkInput">Ссылка (Steam, HLTB, гайд)</label>
+            <input id="gameLinkInput" type="url" placeholder="https://store.steampowered.com/...">
+          </div>
+
+          <div class="completion-meta-row" id="storyMetaFields">
+            <div class="field completion-count-field">
+              <label for="gamePlaythroughsInput">Прохождений</label>
+              <input id="gamePlaythroughsInput" type="number" min="0" max="99" step="1" placeholder="1">
+            </div>
+
+            <label class="checkbox-pill" for="gamePlatinumInput">
+              <input id="gamePlatinumInput" type="checkbox">
+              <span>100% / Платина</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="rating-field-header">
+            <span class="field-label">Оценка (шкала 1–10 с шагом 0.5)</span>
+            <span class="rating-label-value" id="ratingTextLabel">Без оценки</span>
+          </div>
+          <div class="modal-rating-controls">
+            <div id="modalRatingWidget"></div>
+            <div class="rating-stepper">
+              <button class="btn btn-ghost btn-compact" id="ratingMinusBtn" type="button" aria-label="Уменьшить оценку на 0.5">−0.5</button>
+              <input
+                id="modalRatingInput"
+                type="number"
+                min="0"
+                max="10"
+                step="0.5"
+                placeholder="0–10"
+                aria-label="Оценка числом"
+              >
+              <button class="btn btn-ghost btn-compact" id="ratingPlusBtn" type="button" aria-label="Увеличить оценку на 0.5">+0.5</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="gameReviewInput">Короткий отзыв или заметки</label>
+          <textarea
+            id="gameReviewInput"
+            rows="4"
+            placeholder="Что понравилось, что взбесило, чем запомнился финал... (Ctrl+Enter — сохранить)"
+          ></textarea>
+        </div>
+
+        <div class="modal-footer">
+          <button class="btn btn-danger" id="deleteGameBtn" type="button" hidden>Удалить</button>
+          <div class="modal-footer-right">
+            <button class="btn btn-ghost" id="cancelGameBtn" type="button">Отмена</button>
+            <button class="btn btn-primary" type="submit">Сохранить</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Модальное окно добавления / редактирования фильма или сериала -->
+  <div class="modal-backdrop" id="movieModal" hidden>
+    <div class="modal" id="movieModalDialog" role="dialog" aria-modal="true" aria-labelledby="movieModalTitle">
+      <div class="modal-header">
+        <h2 id="movieModalTitle">Добавить фильм</h2>
+        <button class="icon-close" id="closeMovieModalBtn" type="button" aria-label="Закрыть">&times;</button>
+      </div>
+
+      <form id="movieForm" class="modal-body">
+        <input id="movieIdInput" type="hidden">
+
+        <div class="field">
+          <label for="movieTitleInput">Название фильма или сериала</label>
+          <div class="input-with-btn">
+            <input
+              id="movieTitleInput"
+              type="text"
+              required
+              placeholder="Например, Интерстеллар, Аркейн, Дюна..."
+            >
+            <button class="btn btn-secondary" id="searchPosterBtn" type="button">Найти постер</button>
+          </div>
+          <p class="field-hint" id="posterSearchStatus">
+            Нажми «Найти постер», вставь ссылку, перетащи файл или нажми Ctrl+V.
+          </p>
+        </div>
+
+        <div class="cover-results" id="posterResults" hidden></div>
+        <div class="cover-search-links" id="posterSearchLinks" hidden></div>
+
+        <div class="cover-editor">
+          <div class="cover-dropzone" id="posterPreviewBox" tabindex="0" role="button" aria-label="Загрузить постер с компьютера">
+            <img id="posterPreviewImg" alt="Предпросмотр постера" hidden>
+            <div class="cover-placeholder" id="posterPlaceholder">
+              <span>Нет постера</span>
+              <small>Перетащи картинку, нажми Enter или Ctrl+V</small>
+            </div>
+          </div>
+
+          <div class="cover-inputs">
+            <div class="field">
+              <label for="posterUrlInput">Ссылка на постер (URL)</label>
+              <input id="posterUrlInput" type="url" placeholder="https://...">
+            </div>
+
+            <div class="cover-file-actions">
+              <label class="btn btn-secondary file-label" for="posterFileInput">Загрузить с ПК</label>
+              <input id="posterFileInput" type="file" accept="image/*" hidden>
+              <button class="btn btn-ghost" id="clearPosterBtn" type="button">Убрать</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="field-label">Тип</span>
+          <div class="type-toggle" id="movieTypeSwitch" role="group" aria-label="Тип кино">
+            <button class="type-toggle-btn active" type="button" data-movie-type="movie">Фильм</button>
+            <button class="type-toggle-btn" type="button" data-movie-type="series">Сериал</button>
+          </div>
+        </div>
+
+        <div class="fields-row">
+          <div class="field">
+            <label for="movieStatusSelect">Статус</label>
+            <select id="movieStatusSelect">
+              <option value="watching">Смотрю</option>
+              <option value="completed" selected>Посмотрел</option>
+              <option value="planned">В планах</option>
+              <option value="dropped">Дропнул</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="movieYearInput">Год выпуска</label>
+            <input id="movieYearInput" type="number" min="1900" max="2100" step="1" placeholder="2024">
+          </div>
+        </div>
+
+        <div class="fields-row fields-row-3" id="seriesProgressFields" hidden>
+          <div class="field">
+            <label for="movieSeasonInput">Сезон</label>
+            <input id="movieSeasonInput" type="number" min="1" max="99" step="1" placeholder="1">
+          </div>
+          <div class="field">
+            <label for="movieEpisodeInput">Серия</label>
+            <input id="movieEpisodeInput" type="number" min="0" max="9999" step="1" placeholder="1">
+          </div>
+          <div class="field">
+            <label for="movieTotalEpisodesInput">Всего серий</label>
+            <input id="movieTotalEpisodesInput" type="number" min="0" max="9999" step="1" placeholder="0">
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="movieGenreInput">Жанры / теги (через запятую)</label>
+          <input
+            id="movieGenreInput"
+            type="text"
+            list="movieGenreSuggestions"
+            placeholder="Фантастика, Драма, Триллер..."
+          >
+          <datalist id="movieGenreSuggestions"></datalist>
+          <div class="genre-chips" id="movieGenreQuickTags"></div>
+        </div>
+
+        <div class="field">
+          <label for="movieLinkInput">Ссылка (Кинопоиск, IMDb, TMDB)</label>
+          <input id="movieLinkInput" type="url" placeholder="https://www.kinopoisk.ru/...">
+        </div>
+
+        <div class="field">
+          <div class="rating-field-header">
+            <span class="field-label">Оценка (шкала 1–10 с шагом 0.5)</span>
+            <span class="rating-label-value" id="movieRatingTextLabel">Без оценки</span>
+          </div>
+          <div class="modal-rating-controls">
+            <div id="movieModalRatingWidget"></div>
+            <div class="rating-stepper">
+              <button class="btn btn-ghost btn-compact" id="movieRatingMinusBtn" type="button" aria-label="Уменьшить оценку на 0.5">−0.5</button>
+              <input
+                id="movieModalRatingInput"
+                type="number"
+                min="0"
+                max="10"
+                step="0.5"
+                placeholder="0–10"
+                aria-label="Оценка числом"
+              >
+              <button class="btn btn-ghost btn-compact" id="movieRatingPlusBtn" type="button" aria-label="Увеличить оценку на 0.5">+0.5</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="movieReviewInput">Короткий отзыв или заметки</label>
+          <textarea
+            id="movieReviewInput"
+            rows="4"
+            placeholder="Впечатления, сюжет, атмосфера... (Ctrl+Enter — сохранить)"
+          ></textarea>
+        </div>
+
+        <div class="modal-footer">
+          <button class="btn btn-danger" id="deleteMovieBtn" type="button" hidden>Удалить</button>
+          <div class="modal-footer-right">
+            <button class="btn btn-ghost" id="cancelMovieBtn" type="button">Отмена</button>
+            <button class="btn btn-primary" type="submit">Сохранить</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="musicModal" hidden>
+    <div class="modal" id="musicModalDialog" role="dialog" aria-modal="true" aria-labelledby="musicModalTitle">
+      <div class="modal-header">
+        <h2 id="musicModalTitle">Добавить исполнителя</h2>
+        <button class="icon-close" id="closeMusicModalBtn" type="button" aria-label="Закрыть">&times;</button>
+      </div>
+
+      <form id="musicForm" class="modal-body">
+        <input type="hidden" id="musicIdInput">
+
+        <div class="field">
+          <label for="musicTitleInput">Исполнитель или группа</label>
+          <div class="input-with-btn">
+            <input id="musicTitleInput" type="text" required placeholder="Например: Radiohead">
+            <button class="btn btn-secondary" id="searchMusicCoverBtn" type="button">Найти обложку</button>
+          </div>
+          <p class="field-hint" id="musicCoverSearchStatus">
+            Нажми «Найти обложку», вставь ссылку, перетащи файл или нажми Ctrl+V.
+          </p>
+          <div class="cover-ext-links" id="musicCoverSearchLinks" hidden></div>
+          <div class="cover-results" id="musicCoverResults" hidden></div>
+        </div>
+
+        <div class="cover-editor">
+          <div class="cover-dropzone" id="musicCoverPreviewBox" tabindex="0" role="button" aria-label="Загрузить обложку с компьютера">
+            <img id="musicCoverPreviewImg" alt="Предпросмотр обложки" hidden>
+            <div class="cover-placeholder" id="musicCoverPlaceholder">
+              <span>Нет обложки</span>
+              <small>Перетащи картинку, нажми Enter или Ctrl+V</small>
+            </div>
+          </div>
+
+          <div class="cover-inputs">
+            <div class="field">
+              <label for="musicCoverUrlInput">Ссылка на обложку (URL)</label>
+              <input id="musicCoverUrlInput" type="url" placeholder="https://...">
+            </div>
+
+            <div class="cover-file-actions">
+              <label class="btn btn-secondary file-label" for="musicCoverFileInput">Загрузить с ПК</label>
+              <input id="musicCoverFileInput" type="file" accept="image/*" hidden>
+              <button class="btn btn-ghost" id="clearMusicCoverBtn" type="button">Убрать</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="fields-row">
+          <div class="field">
+            <label for="musicFolderSelect">Папка</label>
+            <select id="musicFolderSelect"></select>
+          </div>
+
+          <div class="field">
+            <label for="musicEraInput">Год / эпоха</label>
+            <input id="musicEraInput" type="text" placeholder="Например: 1997 или 90-е">
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="musicGenreInput">Жанр / теги (через запятую)</label>
+          <input
+            id="musicGenreInput"
+            type="text"
+            list="musicGenreSuggestions"
+            placeholder="Рок, Инди, Электроника..."
+          >
+          <datalist id="musicGenreSuggestions"></datalist>
+          <div class="genre-chips" id="musicGenreQuickTags"></div>
+        </div>
+
+        <div class="field">
+          <label for="musicLinkInput">Ссылка (Spotify, SoundCloud, YouTube)</label>
+          <input id="musicLinkInput" type="url" placeholder="https://open.spotify.com/...">
+        </div>
+
+        <div class="field">
+          <div class="rating-field-header">
+            <span class="field-label">Оценка (шкала 1–10 с шагом 0.5)</span>
+            <span class="rating-label-value" id="musicRatingTextLabel">Без оценки</span>
+          </div>
+          <div class="modal-rating-controls">
+            <div id="musicModalRatingWidget"></div>
+            <div class="rating-stepper">
+              <button class="btn btn-ghost btn-compact" id="musicRatingMinusBtn" type="button" aria-label="Уменьшить оценку на 0.5">−0.5</button>
+              <input
+                id="musicModalRatingInput"
+                type="number"
+                min="0"
+                max="10"
+                step="0.5"
+                placeholder="0–10"
+                aria-label="Оценка числом"
+              >
+              <button class="btn btn-ghost btn-compact" id="musicRatingPlusBtn" type="button" aria-label="Увеличить оценку на 0.5">+0.5</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="musicReviewInput">Заметки (любимые треки, почему зацепило)</label>
+          <textarea
+            id="musicReviewInput"
+            rows="4"
+            placeholder="Любимые треки, альбомы, настроение... (Ctrl+Enter — сохранить)"
+          ></textarea>
+        </div>
+
+        <div class="modal-footer">
+          <button class="btn btn-danger" id="deleteMusicBtn" type="button" hidden>Удалить</button>
+          <div class="modal-footer-right">
+            <button class="btn btn-ghost" id="cancelMusicBtn" type="button">Отмена</button>
+            <button class="btn btn-primary" type="submit">Сохранить</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="musicFolderModal" hidden>
+    <div class="modal modal-small" role="dialog" aria-modal="true" aria-labelledby="musicFolderModalTitle">
+      <div class="modal-header">
+        <h2 id="musicFolderModalTitle">Новая папка</h2>
+        <button class="icon-close" id="closeMusicFolderModalBtn" type="button" aria-label="Закрыть">&times;</button>
+      </div>
+      <form id="musicFolderForm" class="modal-body">
+        <input type="hidden" id="musicFolderIdInput">
+        <div class="field">
+          <label for="musicFolderNameInput">Название папки</label>
+          <input id="musicFolderNameInput" type="text" required maxlength="40" placeholder="Например: 90-е, Вечерний синт, Рок">
+        </div>
+        <div class="modal-footer">
+          <div class="modal-footer-right">
+            <button class="btn btn-ghost" id="cancelMusicFolderBtn" type="button">Отмена</button>
+            <button class="btn btn-primary" type="submit">Сохранить</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Модальное окно редактирования заметки -->
+  <div class="modal-backdrop" id="noteModal" hidden>
+    <div class="modal modal-small" role="dialog" aria-modal="true" aria-labelledby="noteModalTitle">
+      <div class="modal-header">
+        <h2 id="noteModalTitle">Редактировать заметку</h2>
+        <button class="icon-close" id="closeNoteModalBtn" type="button" aria-label="Закрыть">&times;</button>
+      </div>
+      <form id="noteForm" class="modal-body">
+        <input type="hidden" id="noteIdInput">
+        <div class="field">
+          <label for="noteTitleInput">Заголовок (необязательно)</label>
+          <input id="noteTitleInput" type="text" placeholder="Заголовок">
+        </div>
+        <div class="field">
+          <label for="noteTextInput">Текст заметки</label>
+          <textarea id="noteTextInput" rows="6" placeholder="Текст заметки..."></textarea>
+        </div>
+        <div class="field">
+          <label for="noteTagInput">Тег (необязательно, можно через запятую)</label>
+          <input id="noteTagInput" type="text" list="noteTagSuggestions" placeholder="Идеи, Игры, Музыка, Личное">
+          <div class="genre-chips" id="noteModalTagChips"></div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-danger" id="deleteNoteBtn" type="button" hidden>Удалить</button>
+          <div class="modal-footer-right">
+            <button class="btn btn-ghost" id="cancelNoteBtn" type="button">Отмена</button>
+            <button class="btn btn-primary" type="submit">Сохранить</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="randomModal" hidden>
+    <div class="modal modal-small" role="dialog" aria-modal="true" aria-labelledby="randomModalTitle">
+      <div class="modal-header">
+        <h2 id="randomModalTitle">Случайный выбор</h2>
+        <button class="icon-close" id="closeRandomModalBtn" type="button" aria-label="Закрыть">&times;</button>
+      </div>
+      <div class="modal-body" id="randomModalBody"></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="bulkAddModal" hidden>
+    <div class="modal modal-small" role="dialog" aria-modal="true" aria-labelledby="bulkAddTitle">
+      <div class="modal-header">
+        <h2 id="bulkAddTitle">Массовое добавление</h2>
+        <button class="icon-close" id="closeBulkAddModalBtn" type="button" aria-label="Закрыть">&times;</button>
+      </div>
+      <form id="bulkAddForm" class="modal-body">
+        <p class="field-hint" id="bulkAddHint">
+          Вставь названия построчно — они добавятся в выбранный раздел (дубликаты по названию пропустятся).
+        </p>
+        <div class="field">
+          <span class="field-label">Тип</span>
+          <div class="type-toggle" id="bulkTypeSwitch" role="group" aria-label="Тип добавляемых записей">
+            <button class="type-toggle-btn active" type="button" data-bulk-type="primary">Сюжетные</button>
+            <button class="type-toggle-btn" type="button" data-bulk-type="secondary">Сессионные</button>
+          </div>
+        </div>
+        <div class="fields-row-two">
+          <div class="field" id="bulkStatusField">
+            <label for="bulkStatusSelect">Статус</label>
+            <select id="bulkStatusSelect"></select>
+          </div>
+          <div class="field" id="bulkPlatformField">
+            <label for="bulkPlatformInput">Платформа</label>
+            <input id="bulkPlatformInput" type="text" list="platformSuggestions" value="PC" placeholder="PC">
+          </div>
+        </div>
+        <div class="field">
+          <label for="bulkTitlesInput">Список (по одному названию на строку)</label>
+          <textarea
+            id="bulkTitlesInput"
+            rows="7"
+            required
+            placeholder="Hades II
+Outer Wilds
+Disco Elysium"
+          ></textarea>
+        </div>
+        <div class="modal-footer">
+          <div class="modal-footer-right">
+            <button class="btn btn-ghost" id="cancelBulkAddBtn" type="button">Отмена</button>
+            <button class="btn btn-primary" type="submit">Добавить список</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="statsModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="statsModalTitle">
+      <div class="modal-header">
+        <h2 id="statsModalTitle">Статистика коллекции</h2>
+        <button class="icon-close" id="closeStatsModalBtn" type="button" aria-label="Закрыть">&times;</button>
+      </div>
+      <div class="modal-body" id="statsModalBody"></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="settingsModal" hidden>
+    <div class="modal modal-small" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+      <div class="modal-header">
+        <h2 id="settingsModalTitle">Бэкап и настройки</h2>
+        <button class="icon-close" id="closeSettingsModalBtn" type="button" aria-label="Закрыть">&times;</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="settings-block">
+          <h3>Хранилище данных</h3>
+          <p class="field-hint" id="storageMeterText">Определяем размер...</p>
+          <div class="storage-bar">
+            <div class="storage-bar-fill" id="storageMeterBar"></div>
+          </div>
+          <p class="field-hint" id="lastBackupText">Последний JSON-бэкап: ещё не делался</p>
+        </div>
+
+        <div class="settings-block">
+          <h3>Резервная копия и экспорт</h3>
+          <p class="field-hint">
+            Игры, фильмы, сериалы и локальные обложки хранятся в IndexedDB. JSON-бэкап сохраняет оба
+            раздела в одном файле, а CSV выгружает текущий открытый раздел.
+          </p>
+          <div class="settings-actions">
+            <button class="btn btn-secondary" id="exportJsonBtn" type="button">Экспорт JSON (всё)</button>
+            <button class="btn btn-secondary" id="shareJsonBtn" type="button" hidden>Поделиться JSON</button>
+            <button class="btn btn-secondary" id="exportCsvBtn" type="button">Экспорт CSV</button>
+            <label class="btn btn-ghost file-label" for="importJsonInput">Импорт JSON</label>
+            <input id="importJsonInput" type="file" accept=".json,application/json" hidden>
+          </div>
+        </div>
+
+        <div class="settings-block">
+          <h3>Ключи API для поиска обложек (необязательно)</h3>
+          <p class="field-hint">
+            Для игр по умолчанию работает база Steam / CheapShark, для кино — iTunes. Ключи RAWG и TMDB
+            нужны только если захочется расширенный поиск.
+          </p>
+          <div class="input-with-btn">
+            <input id="rawgKeyInput" type="password" placeholder="Ключ RAWG API (для игр)" autocomplete="off">
+            <button class="btn btn-ghost btn-compact" id="toggleRawgKeyBtn" type="button" aria-pressed="false">Показать</button>
+            <button class="btn btn-secondary" id="saveRawgKeyBtn" type="button">Сохранить</button>
+          </div>
+          <div class="input-with-btn">
+            <input id="tmdbKeyInput" type="password" placeholder="Ключ TMDB API (для фильмов/сериалов)" autocomplete="off">
+            <button class="btn btn-ghost btn-compact" id="toggleTmdbKeyBtn" type="button" aria-pressed="false">Показать</button>
+            <button class="btn btn-secondary" id="saveTmdbKeyBtn" type="button">Сохранить</button>
+          </div>
+        </div>
+
+        <div class="settings-block">
+          <h3>Стартовые примеры (текущий раздел)</h3>
+          <p class="field-hint">Вернуть стартовый набор или полностью очистить открытый раздел.</p>
+          <div class="settings-actions">
+            <button class="btn btn-ghost" id="resetDemoBtn" type="button">Вернуть примеры</button>
+            <button class="btn btn-danger" id="clearAllBtn" type="button">Очистить раздел</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="importModeModal" hidden>
+    <div class="modal modal-small" role="dialog" aria-modal="true" aria-labelledby="importModeTitle">
+      <div class="modal-header">
+        <h2 id="importModeTitle">Как импортировать бэкап?</h2>
+        <button class="icon-close" id="closeImportModeModalBtn" type="button" aria-label="Закрыть">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="field-hint" id="importFileSummary"></p>
+        <div class="import-choice-actions">
+          <button class="btn btn-primary" id="importMergeBtn" type="button">
+            Объединить (добавить только новые)
+          </button>
+          <button class="btn btn-danger" id="importReplaceBtn" type="button">
+            Заменить данные
+          </button>
+          <button class="btn btn-ghost" id="importCancelBtn" type="button">Отмена</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="trashModal" hidden>
+    <div class="modal modal-small" role="dialog" aria-modal="true" aria-labelledby="trashModalTitle">
+      <div class="modal-header">
+        <h2 id="trashModalTitle">Корзина</h2>
+        <button class="icon-close" id="closeTrashModalBtn" type="button" aria-label="Закрыть">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="trash-toolbar" id="trashToolbar" hidden>
+          <span class="field-hint" id="trashCountHint">0 записей</span>
+          <button class="btn btn-danger btn-compact" id="emptyTrashBtn" type="button">Очистить корзину</button>
+        </div>
+        <div class="trash-list" id="trashList"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="confirmModal" hidden>
+    <div class="modal modal-small" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
+      <div class="modal-header">
+        <h2 id="confirmModalTitle">Подтвердите действие</h2>
+        <button class="icon-close" id="closeConfirmModalBtn" type="button" aria-label="Закрыть">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="field-hint" id="confirmModalText"></p>
+        <div class="modal-footer">
+          <div class="modal-footer-right">
+            <button class="btn btn-ghost" id="confirmCancelBtn" type="button">Отмена</button>
+            <button class="btn btn-danger" id="confirmAcceptBtn" type="button">Подтвердить</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="syncModal" hidden>
+    <div class="modal modal-small" role="dialog" aria-modal="true" aria-labelledby="syncModalTitle">
+      <div class="modal-header">
+        <h2 id="syncModalTitle">Синхронизация</h2>
+        <button class="icon-close" id="closeSyncModalBtn" type="button" aria-label="Закрыть">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="field-hint" id="syncModalStatusText">Локальный режим (облако не подключено)</p>
+
+        <div class="sync-actions-row">
+          <button class="btn btn-primary" id="syncNowBtn" type="button">↻ Синхронизировать сейчас</button>
+          <button class="btn btn-ghost" id="syncOpenBackupBtn" type="button">Бэкап и настройки</button>
+        </div>
+
+        <p class="field-hint" id="syncProviderHint">
+          Для облачной синхронизации ПК ↔ телефон добавь ключи Firebase или Supabase в <code>SYNC_CONFIG</code> в файле <code>sync.js</code>.
+        </p>
+
+        <form id="syncAuthForm" class="sync-auth-box" hidden>
+          <div class="field">
+            <label for="syncEmailInput">Email</label>
+            <input id="syncEmailInput" type="email" autocomplete="email" placeholder="you@example.com">
+          </div>
+          <div class="field">
+            <label for="syncPasswordInput">Пароль</label>
+            <input id="syncPasswordInput" type="password" autocomplete="current-password" placeholder="••••••••">
+          </div>
+          <div class="sync-actions-row">
+            <button class="btn btn-primary" type="submit">Войти</button>
+            <button class="btn btn-secondary" id="syncRegisterBtn" type="button">Регистрация</button>
+            <button class="btn btn-ghost" id="syncGoogleBtn" type="button">Google</button>
+          </div>
+        </form>
+
+        <div id="syncSignedInSection" class="sync-auth-box" hidden>
+          <p class="field-hint">Вход выполнен: <strong id="syncSignedInEmail"></strong></p>
+          <button class="btn btn-danger btn-compact" id="syncSignOutBtn" type="button">Выйти</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="syncConflictModal" hidden>
+    <div class="modal modal-small" role="dialog" aria-modal="true" aria-labelledby="syncConflictTitle">
+      <div class="modal-header">
+        <h2 id="syncConflictTitle">Синхронизация данных</h2>
+        <button class="icon-close" id="closeSyncConflictModalBtn" type="button" aria-label="Закрыть">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="field-hint">В облаке уже есть сохранённые данные PlayLog. Как поступить с локальными записями на этом устройстве?</p>
+        <div class="import-mode-actions">
+          <button class="btn btn-primary" id="syncMergeBtn" type="button">Объединить локальные данные с облаком</button>
+          <button class="btn btn-danger" id="syncReplaceBtn" type="button">Заменить локальные данные облачными</button>
+          <button class="btn btn-ghost" id="syncConflictCancelBtn" type="button">Отмена</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <script src="data.js" defer></script>
+  <script src="storage.js" defer></script>
+  <script src="ui.js" defer></script>
+  <script src="games.js" defer></script>
+  <script src="movies.js" defer></script>
+  <script src="music.js" defer></script>
+  <script src="notes.js" defer></script>
+  <script src="backup.js" defer></script>
+  <script src="sync.js" defer></script>
+  <script src="app.js" defer></script>
+</body>
+</html>
