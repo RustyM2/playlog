@@ -130,7 +130,7 @@ function getActiveModalBackdrop() {
   if (!dom.movieModal.hidden) return dom.movieModal;
   if (!dom.musicModal.hidden) return dom.musicModal;
   if (!dom.musicFolderModal.hidden) return dom.musicFolderModal;
-  if (!dom.noteModal.hidden) return dom.noteModal;
+  if (dom.noteModal && !dom.noteModal.hidden) return dom.noteModal;
   if (!dom.statsModal.hidden) return dom.statsModal;
   if (!dom.settingsModal.hidden) return dom.settingsModal;
   if (!dom.syncModal.hidden) return dom.syncModal;

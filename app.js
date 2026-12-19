@@ -71,8 +71,8 @@ async function init() {
   movies = result.movies;
   music = result.music || [];
   notes = result.notes || [];
-  renderNoteTagChips(dom.noteQuickTagInput, dom.noteQuickTagChips);
- if (result.migratedCount > 0) {
+  if (typeof initNotesWorkspace === "function") initNotesWorkspace();
+  if (result.migratedCount > 0) {
     showToast("Перенесено игр в IndexedDB: " + result.migratedCount);
   }
   renderAll();
@@ -129,13 +129,48 @@ function cacheElements() {
   dom.musicFolderTabs = document.getElementById("musicFolderTabs");
   dom.musicFolderActions = document.getElementById("musicFolderActions");
 
-  dom.notesQuickCreate = document.getElementById("notesQuickCreate");
-  dom.noteQuickForm = document.getElementById("noteQuickForm");
-  dom.noteQuickTitleInput = document.getElementById("noteQuickTitleInput");
-  dom.noteQuickTextInput = document.getElementById("noteQuickTextInput");
-  dom.noteQuickTagInput = document.getElementById("noteQuickTagInput");
-  dom.noteQuickTagChips = document.getElementById("noteQuickTagChips");
+  dom.notesWorkspace = document.getElementById("notesWorkspace");
+  dom.notesSidebar = document.getElementById("notesSidebar");
+  dom.notesSearchInput = document.getElementById("notesSearchInput");
+  dom.notesNewBtn = document.getElementById("notesNewBtn");
+  dom.notesTagFilter = document.getElementById("notesTagFilter");
+  dom.notesSortSelect = document.getElementById("notesSortSelect");
+  dom.notesList = document.getElementById("notesList");
+  dom.notesEditorPane = document.getElementById("notesEditorPane");
+  dom.notesEmptyState = document.getElementById("notesEmptyState");
+  dom.notesEmptyNewBtn = document.getElementById("notesEmptyNewBtn");
+  dom.notesEditorShell = document.getElementById("notesEditorShell");
+  dom.notesBackBtn = document.getElementById("notesBackBtn");
+  dom.notesModeSwitch = document.getElementById("notesModeSwitch");
+  dom.notesSaveStatus = document.getElementById("notesSaveStatus");
+  dom.notesFindToggleBtn = document.getElementById("notesFindToggleBtn");
+  dom.notesPinBtn = document.getElementById("notesPinBtn");
+  dom.notesCopyBtn = document.getElementById("notesCopyBtn");
+  dom.notesExportMdBtn = document.getElementById("notesExportMdBtn");
+  dom.notesDeleteBtn = document.getElementById("notesDeleteBtn");
+  dom.notesFindBar = document.getElementById("notesFindBar");
+  dom.notesFindInput = document.getElementById("notesFindInput");
+  dom.notesFindCount = document.getElementById("notesFindCount");
+  dom.notesFindPrevBtn = document.getElementById("notesFindPrevBtn");
+  dom.notesFindNextBtn = document.getElementById("notesFindNextBtn");
+  dom.notesFindCloseBtn = document.getElementById("notesFindCloseBtn");
+  dom.notesTitleInput = document.getElementById("notesTitleInput");
+  dom.notesTagInput = document.getElementById("notesTagInput");
+  dom.notesTagsToggleBtn = document.getElementById("notesTagsToggleBtn");
+  dom.notesTagsPopover = document.getElementById("notesTagsPopover");
+  dom.notesQuickTagChips = document.getElementById("notesQuickTagChips");
+  dom.notesMdToolbar = document.getElementById("notesMdToolbar");
+  dom.notesEditorBody = document.getElementById("notesEditorBody");
+  dom.notesTextareaWrap = document.getElementById("notesTextareaWrap");
+  dom.notesTextArea = document.getElementById("notesTextArea");
+  dom.notesPreviewWrap = document.getElementById("notesPreviewWrap");
+  dom.notesPreviewContent = document.getElementById("notesPreviewContent");
+  dom.notesFooterProgress = document.getElementById("notesFooterProgress");
+  dom.notesProgressLabel = document.getElementById("notesProgressLabel");
+  dom.notesProgressFill = document.getElementById("notesProgressFill");
+  dom.notesFooterStats = document.getElementById("notesFooterStats");
   dom.noteTagSuggestions = document.getElementById("noteTagSuggestions");
+  dom.toolbar = document.querySelector(".toolbar");
 
   dom.statusTabs = document.getElementById("statusTabs");
   dom.searchInput = document.getElementById("searchInput");
@@ -262,16 +297,6 @@ function cacheElements() {
   dom.musicFolderModalTitle = document.getElementById("musicFolderModalTitle");
   dom.musicFolderIdInput = document.getElementById("musicFolderIdInput");
   dom.musicFolderNameInput = document.getElementById("musicFolderNameInput");
-
-  dom.noteModal = document.getElementById("noteModal");
-  dom.noteModalTitle = document.getElementById("noteModalTitle");
-  dom.noteForm = document.getElementById("noteForm");
-  dom.noteIdInput = document.getElementById("noteIdInput");
-  dom.noteTitleInput = document.getElementById("noteTitleInput");
-  dom.noteTextInput = document.getElementById("noteTextInput");
-  dom.noteTagInput = document.getElementById("noteTagInput");
-  dom.noteModalTagChips = document.getElementById("noteModalTagChips");
-  dom.deleteNoteBtn = document.getElementById("deleteNoteBtn");
 
   // Остальные модалки
   dom.randomModal = document.getElementById("randomModal");
@@ -423,8 +448,6 @@ function bindEvents() {
   document.getElementById("cancelMusicBtn").addEventListener("click", closeMusicModal);
   document.getElementById("closeMusicFolderModalBtn").addEventListener("click", closeMusicFolderModal);
   document.getElementById("cancelMusicFolderBtn").addEventListener("click", closeMusicFolderModal);
-  document.getElementById("closeNoteModalBtn").addEventListener("click", closeNoteModal);
-  document.getElementById("cancelNoteBtn").addEventListener("click", closeNoteModal);
   document.getElementById("closeRandomModalBtn").addEventListener("click", closeRandomModal);
   document.getElementById("closeBulkAddModalBtn").addEventListener("click", closeBulkAddModal);
   document.getElementById("cancelBulkAddBtn").addEventListener("click", closeBulkAddModal);
@@ -449,7 +472,6 @@ function bindEvents() {
     [dom.movieModal, closeMovieModal],
     [dom.musicModal, closeMusicModal],
     [dom.musicFolderModal, closeMusicFolderModal],
-    [dom.noteModal, closeNoteModal],
     [dom.randomModal, closeRandomModal],
     [dom.bulkAddModal, closeBulkAddModal],
     [dom.statsModal, closeStatsModal],
@@ -506,12 +528,18 @@ function bindEvents() {
       else if (!dom.movieModal.hidden) closeMovieModal();
       else if (!dom.musicModal.hidden) closeMusicModal();
       else if (!dom.musicFolderModal.hidden) closeMusicFolderModal();
-      else if (!dom.noteModal.hidden) closeNoteModal();
+      else if (dom.noteModal && !dom.noteModal.hidden) closeNoteModal();
       else if (!dom.statsModal.hidden) closeStatsModal();
       else if (!dom.settingsModal.hidden) closeSettingsModal();
       else if (!dom.syncModal.hidden) closeSyncModal();
       else if (!dom.syncConflictModal.hidden) closeSyncConflictModal();
       else if (!dom.appSidebar.hidden) closeSidebar();
+      else if (currentSection === "notes" && dom.notesTagsPopover && !dom.notesTagsPopover.hidden) {
+        dom.notesTagsPopover.hidden = true;
+        dom.notesTagsToggleBtn.setAttribute("aria-expanded", "false");
+      } else if (currentSection === "notes" && dom.notesFindBar && !dom.notesFindBar.hidden) {
+        closeNoteFindBar();
+      }
       return;
     }
 
@@ -534,8 +562,13 @@ function bindEvents() {
 
     if (e.key === "/") {
       e.preventDefault();
-      dom.searchInput.focus();
-      dom.searchInput.select();
+      if (currentSection === "notes" && dom.notesSearchInput) {
+        dom.notesSearchInput.focus();
+        dom.notesSearchInput.select();
+      } else {
+        dom.searchInput.focus();
+        dom.searchInput.select();
+      }
     } else if (e.code === "KeyN" || e.key.toLowerCase() === "n" || e.key.toLowerCase() === "т") {
       e.preventDefault();
       openActiveAddModal(null);
@@ -597,15 +630,6 @@ function bindEvents() {
   dom.deleteMusicBtn.addEventListener("click", handleDeleteMusic);
 
   dom.musicFolderForm.addEventListener("submit", handleSaveMusicFolder);
-
-  dom.noteQuickForm.addEventListener("submit", handleQuickCreateNote);
-  bindCtrlEnterSubmit(dom.noteQuickForm);
-  dom.noteQuickTagInput.addEventListener("input", () => renderNoteTagChips(dom.noteQuickTagInput, dom.noteQuickTagChips));
-
-  dom.noteForm.addEventListener("submit", handleSaveNote);
-  bindCtrlEnterSubmit(dom.noteForm);
-  dom.deleteNoteBtn.addEventListener("click", handleDeleteNote);
-  dom.noteTagInput.addEventListener("input", () => renderNoteTagChips(dom.noteTagInput, dom.noteModalTagChips));
 
   dom.bulkAddForm.addEventListener("submit", handleBulkAddSubmit);
 
@@ -766,6 +790,8 @@ function bindEvents() {
           await persistAllItems("music", music);
         } else if (currentSection === "notes") {
           notes = [];
+          activeNoteId = null;
+          noteMobileEditorOpen = false;
           await persistAllItems("notes", notes);
         } else {
           games = [];
@@ -845,6 +871,9 @@ function setCurrentSort(sortVal) {
 function setCurrentSection(section) {
   const next = section === "movies" ? "movies" : section === "music" ? "music" : section === "notes" ? "notes" : "games";
   if (currentSection === next) return;
+  if (currentSection === "notes" && typeof flushNoteAutosave === "function") {
+    flushNoteAutosave();
+  }
   currentSection = next;
   settings.lastSection = next;
   currentFilter = "all";
@@ -967,7 +996,10 @@ function renderModeSwitchers() {
   dom.gameModeSwitcher.hidden = isMovies || isMusic || isNotes;
   dom.movieModeSwitcher.hidden = !isMovies;
   dom.musicFolderBar.hidden = !isMusic;
-  dom.notesQuickCreate.hidden = !isNotes;
+  if (dom.notesWorkspace) dom.notesWorkspace.hidden = !isNotes;
+  if (dom.toolbar) dom.toolbar.hidden = isNotes;
+  if (dom.itemsContainer) dom.itemsContainer.hidden = isNotes;
+  document.body.classList.toggle("is-notes-section", isNotes);
 
   if (isNotes) {
     return;
@@ -1563,6 +1595,11 @@ function renderItems() {
   updateResetFiltersButton();
   closeRatingPopover();
 
+  if (currentSection === "notes") {
+    renderNotesWorkspace();
+    return;
+  }
+
   const modeItems = getModeItems();
   const list = getFilteredItems();
   dom.itemsContainer.innerHTML = "";
@@ -1845,7 +1882,8 @@ function openActiveAddModal(id) {
   } else if (currentSection === "music") {
     openMusicModal(id);
   } else if (currentSection === "notes") {
-    openNoteModal(id);
+    if (id) selectNote(id);
+    else createNewNoteAndEdit();
   } else {
     openGameModal(id);
   }

@@ -122,37 +122,142 @@
       </div>
     </div>
 
-    <!-- Быстрое создание заметки (Google Keep стиль) -->
-    <section class="notes-quick-create" id="notesQuickCreate" hidden aria-label="Быстрая заметка">
-      <form id="noteQuickForm" class="note-quick-form">
-        <input
-          id="noteQuickTitleInput"
-          type="text"
-          class="note-quick-title"
-          placeholder="Заголовок (необязательно)"
-        >
-        <textarea
-          id="noteQuickTextInput"
-          class="note-quick-text"
-          rows="3"
-          placeholder="Текст заметки... (Ctrl+Enter — сохранить)"
-        ></textarea>
-        <div class="note-quick-footer">
-          <div class="note-quick-tag-wrap">
+    <!-- Двухпанельное рабочее пространство «Заметки» -->
+    <section class="notes-workspace" id="notesWorkspace" hidden aria-label="Заметки">
+      <aside class="notes-sidebar" id="notesSidebar" aria-label="Список заметок">
+        <div class="notes-sidebar-top">
+          <div class="notes-sidebar-search-row">
             <input
-              id="noteQuickTagInput"
-              type="text"
-              class="note-quick-tag"
-              list="noteTagSuggestions"
-              placeholder="Тег (необязательно)"
-              aria-label="Тег заметки"
+              id="notesSearchInput"
+              type="search"
+              class="notes-search-input"
+              placeholder="Поиск по заметкам (/)..."
+              aria-label="Поиск по заметкам"
             >
-            <div class="genre-chips" id="noteQuickTagChips"></div>
+            <button class="btn btn-primary btn-compact notes-new-btn" id="notesNewBtn" type="button" title="Новая заметка (N)">+ Новая</button>
           </div>
-          <button class="btn btn-primary btn-compact" type="submit">Сохранить</button>
+          <div class="notes-sidebar-filters">
+            <select id="notesTagFilter" aria-label="Фильтр по тегу">
+              <option value="all">Все теги</option>
+            </select>
+            <select id="notesSortSelect" aria-label="Сортировка заметок">
+              <option value="updated_desc">По обновлению</option>
+              <option value="created_desc">Сначала новые</option>
+              <option value="title_asc">По названию (А–Я)</option>
+              <option value="title_desc">По названию (Я–А)</option>
+            </select>
+          </div>
         </div>
+        <div class="notes-list" id="notesList" role="list"></div>
         <datalist id="noteTagSuggestions"></datalist>
-      </form>
+      </aside>
+
+      <div class="notes-editor-pane" id="notesEditorPane">
+        <div class="notes-empty-state" id="notesEmptyState">
+          <p class="notes-empty-title">Выберите заметку или создайте новую</p>
+          <p class="notes-empty-hint">Поддерживается Markdown, чеклисты на 100+ пунктов, автосохранение и быстрый поиск внутри текста.</p>
+          <button class="btn btn-primary" id="notesEmptyNewBtn" type="button">+ Создать заметку</button>
+        </div>
+
+        <div class="notes-editor-shell" id="notesEditorShell" hidden>
+          <div class="notes-editor-header">
+            <button class="btn btn-ghost btn-compact notes-back-btn" id="notesBackBtn" type="button" aria-label="Назад к списку">← Назад</button>
+
+            <div class="notes-mode-switch" id="notesModeSwitch" role="group" aria-label="Режим редактора">
+              <button class="notes-mode-btn active" type="button" data-editor-mode="edit" aria-pressed="true">Правка</button>
+              <button class="notes-mode-btn" type="button" data-editor-mode="preview" aria-pressed="false">Просмотр</button>
+              <button class="notes-mode-btn notes-mode-split-btn" type="button" data-editor-mode="split" aria-pressed="false">Сплит</button>
+            </div>
+
+            <div class="notes-editor-header-right">
+              <span class="notes-save-status" id="notesSaveStatus" aria-live="polite">Сохранено</span>
+              <button class="notes-icon-btn" id="notesFindToggleBtn" type="button" title="Поиск по заметке (Ctrl+F)" aria-label="Поиск по заметке" aria-expanded="false">🔍</button>
+              <button class="notes-icon-btn notes-pin-btn" id="notesPinBtn" type="button" title="Закрепить заметку" aria-label="Закрепить заметку" aria-pressed="false">★</button>
+              <button class="notes-icon-btn" id="notesCopyBtn" type="button" title="Копировать текст" aria-label="Копировать текст">📋</button>
+              <button class="notes-icon-btn" id="notesExportMdBtn" type="button" title="Экспорт в .md" aria-label="Экспорт в .md">↓.md</button>
+              <button class="notes-icon-btn is-danger" id="notesDeleteBtn" type="button" title="Удалить в корзину" aria-label="Удалить в корзину">🗑</button>
+            </div>
+          </div>
+
+          <div class="notes-find-bar" id="notesFindBar" hidden>
+            <input
+              id="notesFindInput"
+              type="search"
+              class="notes-find-input"
+              placeholder="Найти в заметке..."
+              aria-label="Найти в заметке"
+            >
+            <span class="notes-find-count" id="notesFindCount">0 / 0</span>
+            <button class="btn btn-ghost btn-compact" id="notesFindPrevBtn" type="button" title="Предыдущее (Shift+Enter)" aria-label="Предыдущее совпадение">↑</button>
+            <button class="btn btn-ghost btn-compact" id="notesFindNextBtn" type="button" title="Следующее (Enter)" aria-label="Следующее совпадение">↓</button>
+            <button class="icon-close" id="notesFindCloseBtn" type="button" aria-label="Закрыть поиск">&times;</button>
+          </div>
+
+          <div class="notes-meta-row">
+            <input
+              id="notesTitleInput"
+              type="text"
+              class="notes-title-input"
+              placeholder="Заголовок заметки..."
+              aria-label="Заголовок заметки"
+            >
+            <div class="notes-tag-control">
+              <input
+                id="notesTagInput"
+                type="text"
+                class="notes-tag-input"
+                list="noteTagSuggestions"
+                placeholder="Теги..."
+                aria-label="Теги заметки"
+              >
+              <button class="btn btn-ghost btn-compact notes-tags-toggle-btn" id="notesTagsToggleBtn" type="button" title="Быстрый выбор тегов" aria-expanded="false">Теги ▾</button>
+              <div class="notes-tags-popover" id="notesTagsPopover" hidden>
+                <div class="genre-chips" id="notesQuickTagChips"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="notes-md-toolbar" id="notesMdToolbar" role="toolbar" aria-label="Форматирование Markdown">
+            <button class="md-tool-btn" type="button" data-md-action="h2" title="Заголовок H2">H2</button>
+            <button class="md-tool-btn" type="button" data-md-action="bold" title="Жирный (**текст**)"><strong>B</strong></button>
+            <button class="md-tool-btn" type="button" data-md-action="italic" title="Курсив (*текст*)"><em>I</em></button>
+            <button class="md-tool-btn" type="button" data-md-action="strike" title="Зачёркнутый (~~текст~~)"><s>S</s></button>
+            <span class="md-tool-sep" aria-hidden="true"></span>
+            <button class="md-tool-btn" type="button" data-md-action="ul" title="Маркированный список (- )">• Список</button>
+            <button class="md-tool-btn" type="button" data-md-action="ol" title="Нумерованный список (1. )">1. Список</button>
+            <button class="md-tool-btn" type="button" data-md-action="checkbox" title="Чекбокс (- [ ] )">☑ Чекбокс</button>
+            <button class="md-tool-btn md-tool-accent" type="button" data-md-action="to-checklist" title="Перевести выделенные строки (включая нумерованные) в чеклист">В чеклист</button>
+            <span class="md-tool-sep" aria-hidden="true"></span>
+            <button class="md-tool-btn" type="button" data-md-action="code" title="Код">&lt;/&gt;</button>
+            <button class="md-tool-btn" type="button" data-md-action="link" title="Ссылка ([текст](url))">🔗</button>
+          </div>
+
+          <div class="notes-editor-body mode-edit" id="notesEditorBody">
+            <div class="notes-textarea-wrap" id="notesTextareaWrap">
+              <textarea
+                id="notesTextArea"
+                class="notes-textarea"
+                placeholder="Начните писать... Поддерживается Markdown: # заголовок, - [ ] задача, **жирный**, `код`, https://..."
+                aria-label="Текст заметки"
+                spellcheck="true"
+              ></textarea>
+            </div>
+            <div class="notes-preview-wrap" id="notesPreviewWrap" hidden>
+              <div class="notes-preview-content" id="notesPreviewContent"></div>
+            </div>
+          </div>
+
+          <div class="notes-editor-footer">
+            <div class="notes-footer-progress" id="notesFooterProgress" hidden>
+              <span class="notes-progress-label" id="notesProgressLabel">0/0</span>
+              <div class="notes-progress-track">
+                <div class="notes-progress-fill" id="notesProgressFill"></div>
+              </div>
+            </div>
+            <div class="notes-footer-stats" id="notesFooterStats">0 строк • 0 слов • 0 симв.</div>
+          </div>
+        </div>
+      </div>
     </section>
 
     <section class="toolbar" aria-label="Фильтры и управление списком">
@@ -679,39 +784,6 @@
         <div class="modal-footer">
           <div class="modal-footer-right">
             <button class="btn btn-ghost" id="cancelMusicFolderBtn" type="button">Отмена</button>
-            <button class="btn btn-primary" type="submit">Сохранить</button>
-          </div>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- Модальное окно редактирования заметки -->
-  <div class="modal-backdrop" id="noteModal" hidden>
-    <div class="modal modal-small" role="dialog" aria-modal="true" aria-labelledby="noteModalTitle">
-      <div class="modal-header">
-        <h2 id="noteModalTitle">Редактировать заметку</h2>
-        <button class="icon-close" id="closeNoteModalBtn" type="button" aria-label="Закрыть">&times;</button>
-      </div>
-      <form id="noteForm" class="modal-body">
-        <input type="hidden" id="noteIdInput">
-        <div class="field">
-          <label for="noteTitleInput">Заголовок (необязательно)</label>
-          <input id="noteTitleInput" type="text" placeholder="Заголовок">
-        </div>
-        <div class="field">
-          <label for="noteTextInput">Текст заметки</label>
-          <textarea id="noteTextInput" rows="6" placeholder="Текст заметки..."></textarea>
-        </div>
-        <div class="field">
-          <label for="noteTagInput">Тег (необязательно, можно через запятую)</label>
-          <input id="noteTagInput" type="text" list="noteTagSuggestions" placeholder="Идеи, Игры, Музыка, Личное">
-          <div class="genre-chips" id="noteModalTagChips"></div>
-        </div>
-        <div class="modal-footer">
-          <button class="btn btn-danger" id="deleteNoteBtn" type="button" hidden>Удалить</button>
-          <div class="modal-footer-right">
-            <button class="btn btn-ghost" id="cancelNoteBtn" type="button">Отмена</button>
             <button class="btn btn-primary" type="submit">Сохранить</button>
           </div>
         </div>
