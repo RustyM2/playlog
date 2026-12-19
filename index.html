@@ -133,7 +133,7 @@
               class="notes-search-input"
               placeholder="Поиск по заметкам (/)..."
               aria-label="Поиск по заметкам"
-            >
+             autocomplete="off">
             <button class="btn btn-primary btn-compact notes-new-btn" id="notesNewBtn" type="button" title="Новая заметка (N)">+ Новая</button>
           </div>
           <div class="notes-sidebar-filters">
@@ -186,7 +186,7 @@
               class="notes-find-input"
               placeholder="Найти в заметке..."
               aria-label="Найти в заметке"
-            >
+             autocomplete="off">
             <span class="notes-find-count" id="notesFindCount">0 / 0</span>
             <button class="btn btn-ghost btn-compact" id="notesFindPrevBtn" type="button" title="Предыдущее (Shift+Enter)" aria-label="Предыдущее совпадение">↑</button>
             <button class="btn btn-ghost btn-compact" id="notesFindNextBtn" type="button" title="Следующее (Enter)" aria-label="Следующее совпадение">↓</button>
@@ -200,7 +200,7 @@
               class="notes-title-input"
               placeholder="Заголовок заметки..."
               aria-label="Заголовок заметки"
-            >
+             autocomplete="off">
             <div class="notes-tag-control">
               <input
                 id="notesTagInput"
@@ -209,7 +209,7 @@
                 list="noteTagSuggestions"
                 placeholder="Теги..."
                 aria-label="Теги заметки"
-              >
+               autocomplete="off">
               <button class="btn btn-ghost btn-compact notes-tags-toggle-btn" id="notesTagsToggleBtn" type="button" title="Быстрый выбор тегов" aria-expanded="false">Теги ▾</button>
               <div class="notes-tags-popover" id="notesTagsPopover" hidden>
                 <div class="genre-chips" id="notesQuickTagChips"></div>
@@ -240,7 +240,7 @@
                 placeholder="Начните писать... Поддерживается Markdown: # заголовок, - [ ] задача, **жирный**, `код`, https://..."
                 aria-label="Текст заметки"
                 spellcheck="true"
-              ></textarea>
+               autocomplete="off"></textarea>
             </div>
             <div class="notes-preview-wrap" id="notesPreviewWrap" hidden>
               <div class="notes-preview-content" id="notesPreviewContent"></div>
@@ -271,7 +271,7 @@
               type="search"
               placeholder="Поиск по названию, жанру или отзыву (/)..."
               aria-label="Поиск записей"
-            >
+             autocomplete="off">
           </div>
           <button class="btn btn-ghost btn-compact" id="resetFiltersBtn" type="button" hidden>
             Сбросить
@@ -337,7 +337,7 @@
         <button class="icon-close" id="closeGameModalBtn" type="button" aria-label="Закрыть">&times;</button>
       </div>
 
-      <form id="gameForm" class="modal-body">
+      <form id="gameForm" class="modal-body" autocomplete="off">
         <input id="gameIdInput" type="hidden">
 
         <div class="field">
@@ -348,7 +348,7 @@
               type="text"
               required
               placeholder="Например, Mordhau, The Witcher 3, League of Legends..."
-            >
+             autocomplete="off">
             <button class="btn btn-secondary" id="searchCoverBtn" type="button">Найти обложку</button>
           </div>
           <p class="field-hint" id="coverSearchStatus">
@@ -371,7 +371,7 @@
           <div class="cover-inputs">
             <div class="field">
               <label for="coverUrlInput">Ссылка на обложку (URL)</label>
-              <input id="coverUrlInput" type="url" placeholder="https://...">
+              <input id="coverUrlInput" type="url" placeholder="https://..." autocomplete="off" spellcheck="false">
             </div>
 
             <div class="cover-file-actions">
@@ -408,7 +408,7 @@
               type="text"
               list="platformSuggestions"
               placeholder="PC, PS5, Switch..."
-            >
+             autocomplete="off">
             <datalist id="platformSuggestions">
               <option value="PC">
               <option value="PlayStation 5">
@@ -420,7 +420,7 @@
 
           <div class="field" id="hoursFieldWrapper">
             <label for="gameHoursInput">Часов</label>
-            <input id="gameHoursInput" type="number" min="0" step="0.5" placeholder="0">
+            <input id="gameHoursInput" type="number" min="0" step="0.5" placeholder="0" autocomplete="off">
           </div>
         </div>
 
@@ -431,7 +431,7 @@
             type="text"
             list="genreSuggestions"
             placeholder="RPG, Шутер, Инди..."
-          >
+           autocomplete="off">
           <datalist id="genreSuggestions"></datalist>
           <div class="genre-chips" id="genreQuickTags"></div>
         </div>
@@ -439,13 +439,13 @@
         <div class="fields-row-two">
           <div class="field">
             <label for="gameLinkInput">Ссылка (Steam, HLTB, гайд)</label>
-            <input id="gameLinkInput" type="url" placeholder="https://store.steampowered.com/...">
+            <input id="gameLinkInput" type="url" placeholder="https://store.steampowered.com/..." autocomplete="off" spellcheck="false">
           </div>
 
           <div class="completion-meta-row" id="storyMetaFields">
             <div class="field completion-count-field">
               <label for="gamePlaythroughsInput">Прохождений</label>
-              <input id="gamePlaythroughsInput" type="number" min="0" max="99" step="1" placeholder="1">
+              <input id="gamePlaythroughsInput" type="number" min="0" max="99" step="1" placeholder="1" autocomplete="off">
             </div>
 
             <label class="checkbox-pill" for="gamePlatinumInput">
@@ -472,7 +472,7 @@
                 step="0.5"
                 placeholder="0–10"
                 aria-label="Оценка числом"
-              >
+               autocomplete="off">
               <button class="btn btn-ghost btn-compact" id="ratingPlusBtn" type="button" aria-label="Увеличить оценку на 0.5">+0.5</button>
             </div>
           </div>
@@ -484,7 +484,7 @@
             id="gameReviewInput"
             rows="4"
             placeholder="Что понравилось, что взбесило, чем запомнился финал... (Ctrl+Enter — сохранить)"
-          ></textarea>
+           autocomplete="off"></textarea>
         </div>
 
         <div class="modal-footer">
@@ -506,7 +506,7 @@
         <button class="icon-close" id="closeMovieModalBtn" type="button" aria-label="Закрыть">&times;</button>
       </div>
 
-      <form id="movieForm" class="modal-body">
+      <form id="movieForm" class="modal-body" autocomplete="off">
         <input id="movieIdInput" type="hidden">
 
         <div class="field">
@@ -517,7 +517,7 @@
               type="text"
               required
               placeholder="Например, Интерстеллар, Аркейн, Дюна..."
-            >
+             autocomplete="off">
             <button class="btn btn-secondary" id="searchPosterBtn" type="button">Найти постер</button>
           </div>
           <p class="field-hint" id="posterSearchStatus">
@@ -540,7 +540,7 @@
           <div class="cover-inputs">
             <div class="field">
               <label for="posterUrlInput">Ссылка на постер (URL)</label>
-              <input id="posterUrlInput" type="url" placeholder="https://...">
+              <input id="posterUrlInput" type="url" placeholder="https://..." autocomplete="off" spellcheck="false">
             </div>
 
             <div class="cover-file-actions">
@@ -572,22 +572,22 @@
 
           <div class="field">
             <label for="movieYearInput">Год выпуска</label>
-            <input id="movieYearInput" type="number" min="1900" max="2100" step="1" placeholder="2024">
+            <input id="movieYearInput" type="number" min="1900" max="2100" step="1" placeholder="2024" autocomplete="off">
           </div>
         </div>
 
         <div class="fields-row fields-row-3" id="seriesProgressFields" hidden>
           <div class="field">
             <label for="movieSeasonInput">Сезон</label>
-            <input id="movieSeasonInput" type="number" min="1" max="99" step="1" placeholder="1">
+            <input id="movieSeasonInput" type="number" min="1" max="99" step="1" placeholder="1" autocomplete="off">
           </div>
           <div class="field">
             <label for="movieEpisodeInput">Серия</label>
-            <input id="movieEpisodeInput" type="number" min="0" max="9999" step="1" placeholder="1">
+            <input id="movieEpisodeInput" type="number" min="0" max="9999" step="1" placeholder="1" autocomplete="off">
           </div>
           <div class="field">
             <label for="movieTotalEpisodesInput">Всего серий</label>
-            <input id="movieTotalEpisodesInput" type="number" min="0" max="9999" step="1" placeholder="0">
+            <input id="movieTotalEpisodesInput" type="number" min="0" max="9999" step="1" placeholder="0" autocomplete="off">
           </div>
         </div>
 
@@ -598,14 +598,14 @@
             type="text"
             list="movieGenreSuggestions"
             placeholder="Фантастика, Драма, Триллер..."
-          >
+           autocomplete="off">
           <datalist id="movieGenreSuggestions"></datalist>
           <div class="genre-chips" id="movieGenreQuickTags"></div>
         </div>
 
         <div class="field">
           <label for="movieLinkInput">Ссылка (Кинопоиск, IMDb, TMDB)</label>
-          <input id="movieLinkInput" type="url" placeholder="https://www.kinopoisk.ru/...">
+          <input id="movieLinkInput" type="url" placeholder="https://www.kinopoisk.ru/..." autocomplete="off" spellcheck="false">
         </div>
 
         <div class="field">
@@ -625,7 +625,7 @@
                 step="0.5"
                 placeholder="0–10"
                 aria-label="Оценка числом"
-              >
+               autocomplete="off">
               <button class="btn btn-ghost btn-compact" id="movieRatingPlusBtn" type="button" aria-label="Увеличить оценку на 0.5">+0.5</button>
             </div>
           </div>
@@ -637,7 +637,7 @@
             id="movieReviewInput"
             rows="4"
             placeholder="Впечатления, сюжет, атмосфера... (Ctrl+Enter — сохранить)"
-          ></textarea>
+           autocomplete="off"></textarea>
         </div>
 
         <div class="modal-footer">
@@ -658,13 +658,13 @@
         <button class="icon-close" id="closeMusicModalBtn" type="button" aria-label="Закрыть">&times;</button>
       </div>
 
-      <form id="musicForm" class="modal-body">
+      <form id="musicForm" class="modal-body" autocomplete="off">
         <input type="hidden" id="musicIdInput">
 
         <div class="field">
           <label for="musicTitleInput">Исполнитель или группа</label>
           <div class="input-with-btn">
-            <input id="musicTitleInput" type="text" required placeholder="Например: Radiohead">
+            <input id="musicTitleInput" type="text" required placeholder="Например: Radiohead" autocomplete="off">
             <button class="btn btn-secondary" id="searchMusicCoverBtn" type="button">Найти обложку</button>
           </div>
           <p class="field-hint" id="musicCoverSearchStatus">
@@ -686,7 +686,7 @@
           <div class="cover-inputs">
             <div class="field">
               <label for="musicCoverUrlInput">Ссылка на обложку (URL)</label>
-              <input id="musicCoverUrlInput" type="url" placeholder="https://...">
+              <input id="musicCoverUrlInput" type="url" placeholder="https://..." autocomplete="off" spellcheck="false">
             </div>
 
             <div class="cover-file-actions">
@@ -705,7 +705,7 @@
 
           <div class="field">
             <label for="musicEraInput">Год / эпоха</label>
-            <input id="musicEraInput" type="text" placeholder="Например: 1997 или 90-е">
+            <input id="musicEraInput" type="text" placeholder="Например: 1997 или 90-е" autocomplete="off">
           </div>
         </div>
 
@@ -716,14 +716,14 @@
             type="text"
             list="musicGenreSuggestions"
             placeholder="Рок, Инди, Электроника..."
-          >
+           autocomplete="off">
           <datalist id="musicGenreSuggestions"></datalist>
           <div class="genre-chips" id="musicGenreQuickTags"></div>
         </div>
 
         <div class="field">
           <label for="musicLinkInput">Ссылка (Spotify, SoundCloud, YouTube)</label>
-          <input id="musicLinkInput" type="url" placeholder="https://open.spotify.com/...">
+          <input id="musicLinkInput" type="url" placeholder="https://open.spotify.com/..." autocomplete="off" spellcheck="false">
         </div>
 
         <div class="field">
@@ -743,7 +743,7 @@
                 step="0.5"
                 placeholder="0–10"
                 aria-label="Оценка числом"
-              >
+               autocomplete="off">
               <button class="btn btn-ghost btn-compact" id="musicRatingPlusBtn" type="button" aria-label="Увеличить оценку на 0.5">+0.5</button>
             </div>
           </div>
@@ -755,7 +755,7 @@
             id="musicReviewInput"
             rows="4"
             placeholder="Любимые треки, альбомы, настроение... (Ctrl+Enter — сохранить)"
-          ></textarea>
+           autocomplete="off"></textarea>
         </div>
 
         <div class="modal-footer">
@@ -775,11 +775,11 @@
         <h2 id="musicFolderModalTitle">Новая папка</h2>
         <button class="icon-close" id="closeMusicFolderModalBtn" type="button" aria-label="Закрыть">&times;</button>
       </div>
-      <form id="musicFolderForm" class="modal-body">
+      <form id="musicFolderForm" class="modal-body" autocomplete="off">
         <input type="hidden" id="musicFolderIdInput">
         <div class="field">
           <label for="musicFolderNameInput">Название папки</label>
-          <input id="musicFolderNameInput" type="text" required maxlength="40" placeholder="Например: 90-е, Вечерний синт, Рок">
+          <input id="musicFolderNameInput" type="text" required maxlength="40" placeholder="Например: 90-е, Вечерний синт, Рок" autocomplete="off">
         </div>
         <div class="modal-footer">
           <div class="modal-footer-right">
@@ -807,7 +807,7 @@
         <h2 id="bulkAddTitle">Массовое добавление</h2>
         <button class="icon-close" id="closeBulkAddModalBtn" type="button" aria-label="Закрыть">&times;</button>
       </div>
-      <form id="bulkAddForm" class="modal-body">
+      <form id="bulkAddForm" class="modal-body" autocomplete="off">
         <p class="field-hint" id="bulkAddHint">
           Вставь названия построчно — они добавятся в выбранный раздел (дубликаты по названию пропустятся).
         </p>
@@ -825,7 +825,7 @@
           </div>
           <div class="field" id="bulkPlatformField">
             <label for="bulkPlatformInput">Платформа</label>
-            <input id="bulkPlatformInput" type="text" list="platformSuggestions" value="PC" placeholder="PC">
+            <input id="bulkPlatformInput" type="text" list="platformSuggestions" value="PC" placeholder="PC" autocomplete="off">
           </div>
         </div>
         <div class="field">
@@ -837,7 +837,7 @@
             placeholder="Hades II
 Outer Wilds
 Disco Elysium"
-          ></textarea>
+           autocomplete="off"></textarea>
         </div>
         <div class="modal-footer">
           <div class="modal-footer-right">

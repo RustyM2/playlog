@@ -54,6 +54,7 @@ if (document.readyState === "loading") {
 
 async function init() {
   cacheElements();
+  disableBrowserAutofill();
   dom.rawgKeyInput.value = settings.rawgKey || "";
   dom.tmdbKeyInput.value = settings.tmdbKey || "";
   dom.sortSelect.value = currentSort;
@@ -76,6 +77,22 @@ async function init() {
     showToast("Перенесено игр в IndexedDB: " + result.migratedCount);
   }
   renderAll();
+}
+
+function disableBrowserAutofill() {
+  document.querySelectorAll("form").forEach((form) => {
+    if (form.id === "syncAuthForm") return;
+    form.setAttribute("autocomplete", "off");
+  });
+  document.querySelectorAll("input, textarea").forEach((el) => {
+    if (el.closest("#syncAuthForm")) return;
+    const type = (el.getAttribute("type") || "").toLowerCase();
+    if (type === "hidden" || type === "checkbox" || type === "file" || type === "radio") return;
+    el.setAttribute("autocomplete", "off");
+    if (type === "url") {
+      el.setAttribute("spellcheck", "false");
+    }
+  });
 }
 
 function registerServiceWorker() {
