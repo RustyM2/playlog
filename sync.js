@@ -96,6 +96,22 @@ async function ensureFirebase() {
 // Адаптер облачного провайдера
 // ==========================================
 
+function sanitizeForFirestore(value) {
+  if (value === undefined) return null;
+  if (value === null || typeof value !== "object") return value;
+  if (Array.isArray(value)) {
+    return value.map((item) => (item === undefined ? null : sanitizeForFirestore(item)));
+  }
+  const clean = {};
+  Object.keys(value).forEach((key) => {
+    const val = value[key];
+    if (val !== undefined) {
+      clean[key] = sanitizeForFirestore(val);
+    }
+  });
+  return clean;
+}
+
 const CloudSyncAdapter = {
   isConfigured() {
     if (SYNC_CONFIG.provider === "firebase") {
@@ -222,15 +238,15 @@ const CloudSyncAdapter = {
     const uid = currentFirebaseUser.uid;
 
     await Promise.all([
-      fsMod.setDoc(fsMod.doc(db, "users", uid, "data", "games"), { items: payload.games }),
-      fsMod.setDoc(fsMod.doc(db, "users", uid, "data", "movies"), { items: payload.movies }),
-      fsMod.setDoc(fsMod.doc(db, "users", uid, "data", "music"), { items: payload.music }),
-      fsMod.setDoc(fsMod.doc(db, "users", uid, "data", "notes"), { items: payload.notes }),
-      fsMod.setDoc(fsMod.doc(db, "users", uid, "data", "meta"), {
+      fsMod.setDoc(fsMod.doc(db, "users", uid, "data", "games"), sanitizeForFirestore({ items: payload.games })),
+      fsMod.setDoc(fsMod.doc(db, "users", uid, "data", "movies"), sanitizeForFirestore({ items: payload.movies })),
+      fsMod.setDoc(fsMod.doc(db, "users", uid, "data", "music"), sanitizeForFirestore({ items: payload.music })),
+      fsMod.setDoc(fsMod.doc(db, "users", uid, "data", "notes"), sanitizeForFirestore({ items: payload.notes })),
+      fsMod.setDoc(fsMod.doc(db, "users", uid, "data", "meta"), sanitizeForFirestore({
         version: payload.version,
         updatedAt: payload.updatedAt,
         musicFolders: payload.musicFolders
-      })
+      }))
     ]);
     return true;
   }
@@ -267,7 +283,7 @@ async function buildSyncedPayload() {
     games: stripLocalCoversForCloud(games),
     movies: stripLocalCoversForCloud(movies),
     music: stripLocalCoversForCloud(music),
-    notes: notes.map((n) => ({ ...n })),
+    notes: notes.map((n) => sanitizeForFirestore(normalizeNoteRecord(n))),
     musicFolders: getMusicFolders()
   };
 }

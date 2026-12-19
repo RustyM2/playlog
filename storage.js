@@ -572,16 +572,18 @@ function normalizeMusicRecord(item) {
 }
 
 function normalizeNoteRecord(item) {
-  const createdAt = toIsoTimestamp(item.createdAt, toIsoTimestamp(item.updatedAt, nowIso()));
-  const updatedAt = toIsoTimestamp(item.updatedAt, createdAt);
-  const deletedAt = item.deletedAt ? toIsoTimestamp(item.deletedAt, null) : null;
+  const safe = item && typeof item === "object" ? item : {};
+  const fallbackNow = nowIso();
+  const createdAt = toIsoTimestamp(safe.createdAt, toIsoTimestamp(safe.updatedAt, fallbackNow)) || fallbackNow;
+  const updatedAt = toIsoTimestamp(safe.updatedAt, createdAt) || createdAt;
+  const deletedAt = safe.deletedAt ? toIsoTimestamp(safe.deletedAt, null) : null;
 
   return {
-    id: String(item.id || generateId("note")),
-    title: typeof item.title === "string" ? item.title.trim() : "",
-    text: typeof item.text === "string" ? item.text.trim() : "",
-    tag: typeof item.tag === "string" ? normalizeGenreString(item.tag) : "",
-    pinned: Boolean(item.pinned),
+    id: String(safe.id || generateId("note")),
+    title: typeof safe.title === "string" ? safe.title.trim() : "",
+    text: typeof safe.text === "string" ? safe.text.trim() : "",
+    tag: typeof safe.tag === "string" ? normalizeGenreString(safe.tag) : "",
+    pinned: Boolean(safe.pinned),
     createdAt,
     updatedAt,
     deletedAt
