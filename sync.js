@@ -48,6 +48,7 @@ function loadSyncMeta() {
     const parsed = JSON.parse(raw);
     return {
       lastSyncAt: parsed.lastSyncAt || null,
+      uid: parsed.uid || "",
       initialized: Boolean(parsed.initialized),
       userEmail: typeof parsed.userEmail === "string" ? parsed.userEmail : ""
     };
@@ -150,6 +151,8 @@ const CloudSyncAdapter = {
 
         const meta = loadSyncMeta();
         if (user) {
+          if (meta.uid && meta.uid !== user.uid) meta.initialized = false;
+          meta.uid = user.uid;
           meta.userEmail = user.email || user.displayName || "";
         } else {
           meta.userEmail = "";
@@ -237,17 +240,7 @@ const CloudSyncAdapter = {
     const { db, fsMod } = await ensureFirebase();
     const uid = currentFirebaseUser.uid;
 
-    await Promise.all([
-      fsMod.setDoc(fsMod.doc(db, "users", uid, "data", "games"), sanitizeForFirestore({ items: payload.games })),
-      fsMod.setDoc(fsMod.doc(db, "users", uid, "data", "movies"), sanitizeForFirestore({ items: payload.movies })),
-      fsMod.setDoc(fsMod.doc(db, "users", uid, "data", "music"), sanitizeForFirestore({ items: payload.music })),
-      fsMod.setDoc(fsMod.doc(db, "users", uid, "data", "notes"), sanitizeForFirestore({ items: payload.notes })),
-      fsMod.setDoc(fsMod.doc(db, "users", uid, "data", "meta"), sanitizeForFirestore({
-        version: payload.version,
-        updatedAt: payload.updatedAt,
-        musicFolders: payload.musicFolders
-      }))
-    ]);
+    await commitCloudLibrary(db, fsMod, uid, payload);
     return true;
   }
 };
@@ -283,7 +276,7 @@ async function buildSyncedPayload() {
     games: stripLocalCoversForCloud(games),
     movies: stripLocalCoversForCloud(movies),
     music: stripLocalCoversForCloud(music),
-    notes: notes.map((n) => sanitizeForFirestore(normalizeNoteRecord(n))),
+    notes: notes.map((n) => sanitizeForFirestore(cloudNote(n))),
     musicFolders: getMusicFolders()
   };
 }
@@ -315,9 +308,12 @@ function mergeRecords(localItems, remoteItems, normalizer) {
     const localUpdated = Math.max(toTimestampMs(local.updatedAt), toTimestampMs(local.deletedAt));
     const remoteUpdated = Math.max(toTimestampMs(remote.updatedAt), toTimestampMs(remote.deletedAt));
 
-    if (remoteUpdated >= localUpdated) {
+    if (remote.purged || local.purged) {
+      if (remoteUpdated >= localUpdated) map.set(remote.id, remote);
+    } else if (remoteUpdated >= localUpdated) {
       const preservedCover = !remote.cover && isLocalCoverValue(local.cover) ? local.cover : remote.cover;
-      map.set(remote.id, { ...remote, cover: preservedCover });
+      if ("text" in remote) map.set(remote.id, {...remote, pictures:local.pictures, history:local.history});
+      else map.set(remote.id, { ...remote, cover: preservedCover });
     }
   });
 
@@ -352,6 +348,7 @@ async function applySyncConflictResolution(mode) {
   const remote = pendingSyncRemotePayload;
 
   if (mode === "replace") {
+    if (!await saveSnapshot("Перед загрузкой из облака")) return;
     revokeAllCoverObjectUrls();
     if (Array.isArray(remote.games)) games = remote.games.map((g) => normalizeGameRecord(g));
     if (Array.isArray(remote.movies)) movies = remote.movies.map((m) => normalizeMovieRecord(m));
@@ -372,12 +369,7 @@ async function applySyncConflictResolution(mode) {
     }
   }
 
-  await Promise.all([
-    persistAllItems("games", games, { skipCloudSync: true }),
-    persistAllItems("movies", movies, { skipCloudSync: true }),
-    persistAllItems("music", music, { skipCloudSync: true }),
-    persistAllItems("notes", notes, { skipCloudSync: true })
-  ]);
+  if (!await persistLibrary(true)) return;
 
   const meta = loadSyncMeta();
   meta.initialized = true;
@@ -406,19 +398,9 @@ function scheduleCloudPush() {
   if (syncPushTimer) clearTimeout(syncPushTimer);
   syncPushTimer = setTimeout(async () => {
     syncPushTimer = null;
-    if (syncInProgress || !CloudSyncAdapter.getAuthState().signedIn) return;
-    if (typeof navigator !== "undefined" && !navigator.onLine) return;
-
-    try {
-      const payload = await buildSyncedPayload();
-      await CloudSyncAdapter.pushSnapshot(payload);
-      const meta = loadSyncMeta();
-      meta.lastSyncAt = nowIso();
-      saveSyncMeta(meta);
-      updateSyncStatusUi();
-    } catch (err) {
-      console.error("[PlayLog Sync] auto push failed:", err);
-    }
+    if (syncInProgress) return scheduleCloudPush();
+    if (!dom.syncConflictModal.hidden || !navigator.onLine) return;
+    await handleSyncNow(true);
   }, 2500);
 }
 
@@ -487,6 +469,7 @@ function closeSyncModal() {
 }
 
 async function handleSyncNow(isAuto = false) {
+  if (!usingIndexedDB) return;
   if (syncInProgress) return;
   if (typeof navigator !== "undefined" && !navigator.onLine) {
     if (!isAuto) showToast("Нет интернета — изменения сохраняются локально.");
@@ -513,7 +496,10 @@ async function handleSyncNow(isAuto = false) {
   if (dom.sidebarSyncRefreshBtn) dom.sidebarSyncRefreshBtn.classList.add("spinning");
 
   try {
+    const account = currentFirebaseUser?.uid;
     const remote = await CloudSyncAdapter.pullSnapshot();
+    if (!account || account !== currentFirebaseUser?.uid) return;
+    if (noteHasUnsavedChanges) await flushNoteAutosave();
     const meta = loadSyncMeta();
     const hasLocalData =
       games.some((g) => !g.deletedAt) ||
@@ -527,6 +513,7 @@ async function handleSyncNow(isAuto = false) {
     }
 
     if (remote) {
+      const previous = {games,movies,music,notes,folders:settings.musicFolders};
       games = mergeRecords(games, remote.games, normalizeGameRecord);
       movies = mergeRecords(movies, remote.movies, normalizeMovieRecord);
       music = mergeRecords(music, remote.music, normalizeMusicRecord);
@@ -535,17 +522,18 @@ async function handleSyncNow(isAuto = false) {
         settings.musicFolders = mergeMusicFolders(getMusicFolders(), remote.musicFolders);
         saveSettings(settings);
       }
-      await Promise.all([
-        persistAllItems("games", games, { skipCloudSync: true }),
-        persistAllItems("movies", movies, { skipCloudSync: true }),
-        persistAllItems("music", music, { skipCloudSync: true }),
-        persistAllItems("notes", notes, { skipCloudSync: true })
-      ]);
-      renderAll();
+      if (!await persistLibrary(true)) {
+        ({games,movies,music,notes}=previous);
+        settings.musicFolders=previous.folders;
+        saveSettings(settings);
+        return;
+      }
+      if (!isAuto || currentSection !== "notes") renderAll();
     }
 
     const payload = await buildSyncedPayload();
-    await CloudSyncAdapter.pushSnapshot(payload);
+    if (account !== currentFirebaseUser?.uid || !await CloudSyncAdapter.pushSnapshot(payload)) return;
+    if (account !== currentFirebaseUser?.uid) return;
 
     meta.initialized = true;
     meta.lastSyncAt = nowIso();
@@ -554,6 +542,7 @@ async function handleSyncNow(isAuto = false) {
     if (!isAuto) showToast("Синхронизация завершена");
   } catch (err) {
     console.error("[PlayLog Sync] sync failed:", err);
+    if (isAuto) showToast("Синхронизация не удалась. Повтори позже");
     if (!isAuto) showToast(err && err.message ? err.message : "Ошибка синхронизации");
   } finally {
     syncInProgress = false;

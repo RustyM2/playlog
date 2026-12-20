@@ -165,7 +165,7 @@ function buildMusicCardElement(item) {
   const card = document.createElement("article");
   card.className = "game-card";
   card.dataset.itemId = item.id;
-  card.addEventListener("click", () => openMusicModal(item.id));
+  card.addEventListener("click", () => showRecord("music", item));
 
   const coverWrap = document.createElement("div");
   coverWrap.className = "card-cover-wrap";
@@ -231,7 +231,7 @@ function buildMusicCardElement(item) {
 function buildMusicTableRow(item) {
   const tr = document.createElement("tr");
   tr.dataset.itemId = item.id;
-  tr.addEventListener("click", () => openMusicModal(item.id));
+  tr.addEventListener("click", () => showRecord("music", item));
 
   const tdTitle = document.createElement("td");
   const cellBox = document.createElement("div");
@@ -295,6 +295,7 @@ function openMusicModal(id) {
 
   dom.musicIdInput.value = existing ? existing.id : "";
   dom.musicModalTitle.textContent = existing ? "Редактировать запись" : "Добавить исполнителя";
+  fillWorld("music", existing);
   dom.musicTitleInput.value = existing ? existing.title : "";
 
   if (existing && (existing.cover instanceof Blob || (typeof existing.cover === "string" && existing.cover.startsWith("data:image/")))) {
@@ -366,6 +367,7 @@ async function handleSaveMusic(e) {
     cover: activeCover,
     folderId: dom.musicFolderSelect.value || "",
     era: dom.musicEraInput.value.trim(),
+    universe: document.getElementById("musicUniverse").value.trim(),
     genre: normalizeGenreString(dom.musicGenreInput.value),
     rating: ratingVal,
     ratingScale: 10,
@@ -377,16 +379,7 @@ async function handleSaveMusic(e) {
     review: dom.musicReviewInput.value.trim()
   };
 
-  if (existingIdx !== -1) {
-    music[existingIdx] = payload;
-    showToast("Изменения сохранены");
-  } else {
-    music.unshift(payload);
-    showToast("Исполнитель добавлен");
-  }
-
-  const saved = await persistPutItem("music", payload, music);
-  if (!saved) showToast("Не удалось сохранить в хранилище.");
+  if (!await saveFormRecord("music",payload,music)) return;
   renderAll();
   closeMusicModal();
 }
@@ -443,10 +436,10 @@ async function handleSearchMusicCovers() {
 
   const candidates = [];
   const seenUrls = new Set();
-  const pushCandidate = (url, label) => {
+  const pushCandidate = (url, label, info = {}) => {
     if (!url || !isAllowedCoverSrc(url) || seenUrls.has(url)) return;
     seenUrls.add(url);
-    candidates.push({ url, label });
+    candidates.push({ url, label, info });
   };
 
   try {
@@ -463,7 +456,7 @@ async function handleSearchMusicCovers() {
         const label = item.collectionName
           ? `${item.artistName || ""} — ${item.collectionName}`.trim()
           : (item.artistName || query);
-        pushCandidate(hiRes, label);
+        pushCandidate(hiRes, label, {artist:item.artistName, genre:item.primaryGenreName, link:item.artistViewUrl});
       });
     }
 
@@ -472,7 +465,7 @@ async function handleSearchMusicCovers() {
       (artistData.results || []).forEach((item) => {
         const rawArt = item.artworkUrl100 || "";
         const hiRes = rawArt ? rawArt.replace("100x100bb", "600x600bb") : "";
-        pushCandidate(hiRes, item.artistName || query);
+        pushCandidate(hiRes, item.artistName || query, {genre:item.primaryGenreName, link:item.artistLinkUrl});
       });
     }
   } catch {
@@ -480,7 +473,8 @@ async function handleSearchMusicCovers() {
   }
 
   if (candidates.length > 0) {
-    renderCandidatePicker(dom.musicCoverResults, candidates, (url) => {
+    renderCandidatePicker(dom.musicCoverResults, candidates, (url, candidate) => {
+      suggestInfo("music", candidate);
       clearPendingMusicUpload();
       dom.musicCoverUrlInput.value = url;
       dom.musicCoverUrlInput.placeholder = "https://...";

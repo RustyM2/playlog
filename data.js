@@ -7,29 +7,33 @@ const IDB_MIGRATED_KEY = "playlog_idb_migrated_v1";
 const MOVIES_SEEDED_KEY = "playlog_movies_seeded_v1";
 
 const DB_NAME = "playlog_db";
-const DB_VERSION = 4;
+const DB_VERSION = 5;
 const STORE_NAME = "games";
 const MOVIES_STORE_NAME = "movies";
 const MUSIC_STORE_NAME = "music";
 const NOTES_STORE_NAME = "notes";
 
-const STATUS_ORDER = ["playing", "completed", "planned", "dropped"];
+const STATUS_ORDER = ["playing", "completed", "planned", "paused", "waiting", "dropped"];
 
 const STATUS_META = {
   all: { label: "Все" },
   playing: { label: "Играю" },
   completed: { label: "Пройдено" },
   planned: { label: "В планах" },
+  paused: { label: "На паузе" },
+  waiting: { label: "Жду выхода" },
   dropped: { label: "Дропнул" }
 };
 
-const MOVIE_STATUS_ORDER = ["watching", "completed", "planned", "dropped"];
+const MOVIE_STATUS_ORDER = ["watching", "completed", "planned", "paused", "waiting", "dropped"];
 
 const MOVIE_STATUS_META = {
   all: { label: "Все" },
   watching: { label: "Смотрю" },
   completed: { label: "Посмотрел" },
   planned: { label: "В планах" },
+  paused: { label: "На паузе" },
+  waiting: { label: "Жду выхода" },
   dropped: { label: "Дропнул" }
 };
 

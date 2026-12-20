@@ -29,7 +29,7 @@ function buildGameCardElement(game) {
   const card = document.createElement("article");
   card.className = `game-card${session ? " is-session" : ""}`;
   card.dataset.itemId = game.id;
-  card.addEventListener("click", () => openGameModal(game.id));
+  card.addEventListener("click", () => showRecord("games", game));
 
   const coverWrap = document.createElement("div");
   coverWrap.className = "card-cover-wrap";
@@ -117,7 +117,7 @@ function buildGameTableRow(game) {
   const tr = document.createElement("tr");
   if (session) tr.className = "is-session";
   tr.dataset.itemId = game.id;
-  tr.addEventListener("click", () => openGameModal(game.id));
+  tr.addEventListener("click", () => showRecord("games", game));
 
   const tdGame = document.createElement("td");
   const cellBox = document.createElement("div");
@@ -233,6 +233,7 @@ function openGameModal(id) {
 
   dom.gameIdInput.value = existing ? existing.id : "";
   dom.gameModalTitle.textContent = existing ? "Редактировать игру" : "Добавить игру";
+  fillWorld("game", existing);
   dom.gameTitleInput.value = existing ? existing.title : "";
 
   if (existing && (existing.cover instanceof Blob || (typeof existing.cover === "string" && existing.cover.startsWith("data:image/")))) {
@@ -312,13 +313,14 @@ async function handleSaveGame(e) {
     gameType: modalGameType,
     status: isSession ? "playing" : dom.gameStatusSelect.value,
     platform: dom.gamePlatformInput.value.trim(),
+    universe: document.getElementById("gameUniverse").value.trim(),
     genre: normalizeGenreString(dom.gameGenreInput.value),
     hours: isSession ? 0 : Math.max(0, Number(dom.gameHoursInput.value) || 0),
     rating: ratingVal,
     ratingScale: 10,
     link: isSafeExternalUrl(rawLink) ? rawLink : "",
     platinum: isSession ? false : dom.gamePlatinumInput.checked,
-    playthroughs: isSession ? 0 : Math.max(0, Math.floor(Number(dom.gamePlaythroughsInput.value) || 0)),
+    playthroughs: isSession ? 0 : Math.max(dom.gameStatusSelect.value === "completed" ? 1 : 0, Math.floor(Number(dom.gamePlaythroughsInput.value) || 0)),
     pinned: existingGame ? Boolean(existingGame.pinned) : false,
     createdAt: existingGame ? (existingGame.createdAt || now) : now,
     updatedAt: now,
@@ -326,16 +328,7 @@ async function handleSaveGame(e) {
     review: dom.gameReviewInput.value.trim()
   };
 
-  if (existingIdx !== -1) {
-    games[existingIdx] = payload;
-    showToast("Изменения сохранены");
-  } else {
-    games.unshift(payload);
-    showToast("Игра добавлена в бэклог");
-  }
-
-  const saved = await persistPutItem("games", payload, games);
-  if (!saved) showToast("Не удалось сохранить в хранилище.");
+  if (!await saveFormRecord("games",payload,games)) return;
   renderAll();
   closeGameModal();
 }
@@ -396,11 +389,11 @@ async function handleSearchGameCovers() {
 
   const candidates = [];
   const seen = new Set();
-  const pushCandidate = (url, label) => {
+  const pushCandidate = (url, label, info = {}) => {
     const clean = sanitizeCoverUrl(url);
     if (!clean || seen.has(clean)) return;
     seen.add(clean);
-    candidates.push({ url: clean, label });
+    candidates.push({ url: clean, label, info });
   };
 
   const normalizedQuery = query.toLowerCase();
@@ -444,7 +437,7 @@ async function handleSearchGameCovers() {
           .then((data) => {
             if (!data || !Array.isArray(data.results)) return;
             data.results.forEach((item) => {
-              if (item.background_image) pushCandidate(item.background_image, item.name);
+              if (item.background_image) pushCandidate(item.background_image, item.name, { genre: item.genres?.map(g => g.name).join(", "), link: item.slug && "https://rawg.io/games/" + item.slug });
             });
           })
           .catch(() => {})
@@ -458,7 +451,8 @@ async function handleSearchGameCovers() {
       return;
     }
 
-    renderCandidatePicker(dom.coverResults, candidates, (url) => {
+    renderCandidatePicker(dom.coverResults, candidates, (url, candidate) => {
+      suggestInfo("game", candidate);
       clearPendingGameUpload();
       dom.coverUrlInput.value = url;
       dom.coverUrlInput.placeholder = "https://...";

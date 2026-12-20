@@ -265,6 +265,7 @@ function renderNotesWorkspace() {
 
 function renderNotesTagFilterOptions() {
   if (!dom.notesTagFilter) return;
+  refreshFolders();
   const tags = new Set();
   getActiveNotes().forEach((n) => parseGenres(n.tag).forEach((t) => tags.add(t)));
   const sorted = Array.from(tags).sort((a, b) => a.localeCompare(b, "ru"));
@@ -276,6 +277,7 @@ function renderNotesTagFilterOptions() {
 
 function getFilteredSortedNotes() {
   return getActiveNotes()
+    .filter(n => !byId("noteFolderFilter").value || n.folder === byId("noteFolderFilter").value)
     .filter((n) => noteTagFilter === "all" || parseGenres(n.tag).includes(noteTagFilter))
     .filter((n) => {
       if (!noteSearchQuery) return true;
@@ -539,6 +541,7 @@ function renderActiveNoteEditor() {
 
   dom.notesTitleInput.value = note.title || "";
   dom.notesTagInput.value = note.tag || "";
+  showPictures(note);
   dom.notesTextArea.value = note.text || "";
   updateNotePinButtonUi(Boolean(note.pinned));
   setNoteSaveStatus("Сохранено", "saved");
@@ -606,6 +609,7 @@ function renderActiveNotePreview() {
   if (!dom.notesPreviewContent) return;
   const raw = dom.notesTextArea.value || "";
   dom.notesPreviewContent.innerHTML = renderNoteMarkdown(raw);
+  linkPreview();
   if (!dom.notesFindBar.hidden && noteFindQuery) {
     highlightPreviewMatches(noteFindQuery, noteFindIndex);
   }
@@ -723,6 +727,7 @@ async function flushNoteAutosave(showSavedToast = false) {
 
   const updated = {
     ...prev,
+    history: noteVersions(prev, nextText),
     title: nextTitle,
     text: nextText,
     tag: nextTag,
@@ -735,6 +740,8 @@ async function flushNoteAutosave(showSavedToast = false) {
     setNoteSaveStatus("Сохранено", "saved");
     if (showSavedToast) showToast("Заметка сохранена");
   } else {
+    if (notes[idx] === updated) notes[idx] = prev;
+    noteHasUnsavedChanges = true;
     setNoteSaveStatus("Ошибка сохранения", "error");
     showToast("Не хватило места в хранилище. Сделай JSON-бэкап.");
   }
@@ -760,6 +767,7 @@ async function createNewNoteAndEdit() {
     id: generateId("note"),
     title: "",
     text: "",
+    folder: byId("noteFolderFilter").value,
     tag: noteTagFilter !== "all" ? noteTagFilter : "",
     pinned: false,
     createdAt: now,

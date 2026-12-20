@@ -64,7 +64,7 @@ async function init() {
   initRatingWidgets();
   bindEvents();
   updateSyncStatusUi();
-  CloudSyncAdapter.initAuthListener();
+
   registerServiceWorker();
 
   const result = await initializeStorage();
@@ -73,6 +73,11 @@ async function init() {
   music = result.music || [];
   notes = result.notes || [];
   if (typeof initNotesWorkspace === "function") initNotesWorkspace();
+  initExplore();
+  if (usingIndexedDB) {
+    CloudSyncAdapter.initAuthListener();
+    saveSnapshot("Автокопия", true);
+  } else showToast("Основная база недоступна. Облачная синхронизация отключена");
   if (result.migratedCount > 0) {
     showToast("Перенесено игр в IndexedDB: " + result.migratedCount);
   }
@@ -450,7 +455,7 @@ function bindEvents() {
   document.getElementById("syncMergeBtn").addEventListener("click", () => applySyncConflictResolution("merge"));
   document.getElementById("syncReplaceBtn").addEventListener("click", () => applySyncConflictResolution("replace"));
 
-  window.addEventListener("online", updateSyncStatusUi);
+  window.addEventListener("online", () => { updateSyncStatusUi(); scheduleCloudPush(); });
   window.addEventListener("offline", updateSyncStatusUi);
 
   // Шапка
@@ -529,6 +534,7 @@ function bindEvents() {
 
   // Глобальные клавиши
   document.addEventListener("keydown", (e) => {
+    if (byId("explore").open) return;
     const activeModal = getActiveModalBackdrop();
 
     if (e.key === "Escape") {
@@ -777,13 +783,7 @@ function bindEvents() {
       `Текущий список раздела «${label}» будет заменён стартовым набором.`,
       "Вернуть примеры",
       async () => {
-        if (currentSection === "movies") {
-          movies = cloneList(DEFAULT_MOVIES);
-          await persistAllItems("movies", movies);
-        } else {
-          games = cloneList(DEFAULT_GAMES);
-          await persistAllItems("games", games);
-        }
+        if (!await replaceSection(currentSection, cloneList(currentSection === "movies" ? DEFAULT_MOVIES : DEFAULT_GAMES))) return;
         revokeAllCoverObjectUrls();
         renderAll();
         closeSettingsModal();
@@ -799,21 +799,7 @@ function bindEvents() {
       "Все записи, отзывы и загруженные изображения этого раздела будут удалены.",
       "Очистить раздел",
       async () => {
-        if (currentSection === "movies") {
-          movies = [];
-          await persistAllItems("movies", movies);
-        } else if (currentSection === "music") {
-          music = [];
-          await persistAllItems("music", music);
-        } else if (currentSection === "notes") {
-          notes = [];
-          activeNoteId = null;
-          noteMobileEditorOpen = false;
-          await persistAllItems("notes", notes);
-        } else {
-          games = [];
-          await persistAllItems("games", games);
-        }
+        if (!await replaceSection(currentSection, [])) return;
         revokeAllCoverObjectUrls();
         renderAll();
         closeSettingsModal();
@@ -936,6 +922,7 @@ function setMovieMode(mode) {
 }
 
 function renderAll() {
+  document.body.dataset.section = currentSection;
   renderStatsSummary();
   renderSidebarState();
   renderModeSwitchers();
@@ -1113,7 +1100,7 @@ function renderTabs() {
     btn.className = `tab-btn${currentFilter === key ? " active" : ""}`;
     btn.setAttribute("role", "tab");
     btn.setAttribute("aria-selected", String(currentFilter === key));
-    btn.innerHTML = `${escapeHtml(meta[key].label)} <span class="tab-count">${counts[key]}</span>`;
+    btn.innerHTML = `${escapeHtml(isMovies && key === "waiting" ? (currentMovieMode === "series" ? "Жду новый сезон" : "Жду фильм") : meta[key].label)} <span class="tab-count">${counts[key]}</span>`;
     btn.addEventListener("click", () => {
       currentFilter = key;
       renderTabs();
@@ -1262,6 +1249,7 @@ function getFilteredItems() {
     })
     .filter((item) => {
       if (!currentSearch) return true;
+      if ([item.universe, item.category].some(x => x?.toLowerCase().includes(currentSearch))) return true;
       const haystack = isNotes
         ? `${item.title || ""} ${item.text || ""} ${item.tag || ""}`.toLowerCase()
         : `${item.title} ${item.review || ""} ${item.platform || ""} ${item.genre || ""} ${item.releaseYear || ""} ${item.era || ""}`.toLowerCase();
@@ -1453,6 +1441,7 @@ function openRandomModal(avoidRepeat = false) {
   actions.append(rerollBtn, editBtn);
   wrap.append(img, title, meta, actions);
   dom.randomModalBody.appendChild(wrap);
+  spinChoice(pool, pick);
 
   if (dom.randomModal.hidden) {
     openModalWithFocus(dom.randomModal, rerollBtn);

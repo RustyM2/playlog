@@ -219,7 +219,7 @@ function createStatusSelect(item, isCard, isMovie) {
   order.forEach((key) => {
     const opt = document.createElement("option");
     opt.value = key;
-    opt.textContent = meta[key].label;
+    opt.textContent = key === "waiting" && isMovie ? (item.mediaType === "series" ? "Жду новый сезон" : "Жду фильм") : meta[key].label;
     if (item.status === key) opt.selected = true;
     select.appendChild(opt);
   });
@@ -713,7 +713,7 @@ function renderCandidatePicker(container, candidates, onPick) {
 
     btn.append(img, label);
     btn.addEventListener("click", () => {
-      onPick(cand.url);
+      onPick(cand.url, cand);
       container.querySelectorAll(".cover-candidate").forEach((el) => el.classList.remove("selected"));
       btn.classList.add("selected");
     });

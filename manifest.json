@@ -1,7 +1,7 @@
 {
-  "name": "PlayLog — Личный трекер игр и кино",
+  "name": "PlayLog — Моя коллекция",
   "short_name": "PlayLog",
-  "description": "Минималистичный личный трекер игр, фильмов и сериалов",
+  "description": "Минималистичный личный трекер игр, кино, музыки и заметок",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#0f1115",

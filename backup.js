@@ -99,7 +99,7 @@ function formatBytes(bytes) {
 
 async function buildJsonBackupPayload() {
   return {
-    version: 4,
+    version: 5,
     exportedAt: Date.now(),
     games: await serializeListForStorage(games),
     movies: await serializeListForStorage(movies),
@@ -260,6 +260,7 @@ function handleImportJsonFile(e) {
     try {
       const parsed = JSON.parse(reader.result);
       let importedGames = [];
+      const hasGamesPayload = Array.isArray(parsed) || Array.isArray(parsed?.games);
       let importedMovies = [];
       let importedMusic = [];
       let importedMusicFolders = [];
@@ -271,24 +272,24 @@ function handleImportJsonFile(e) {
 
       if (Array.isArray(parsed)) {
         importedGames = parsed
-          .filter((item) => item && typeof item.title === "string" && item.title.trim())
+          .filter((item) => (item?.purged && item.deletedAt) || item && typeof item.title === "string" && item.title.trim())
           .map((item) => normalizeGameRecord(item));
       } else if (parsed && typeof parsed === "object") {
         if (Array.isArray(parsed.games)) {
           importedGames = parsed.games
-            .filter((item) => item && typeof item.title === "string" && item.title.trim())
+            .filter((item) => (item?.purged && item.deletedAt) || item && typeof item.title === "string" && item.title.trim())
             .map((item) => normalizeGameRecord(item));
         }
         if (Array.isArray(parsed.movies)) {
           hasMoviesPayload = true;
           importedMovies = parsed.movies
-            .filter((item) => item && typeof item.title === "string" && item.title.trim())
+            .filter((item) => (item?.purged && item.deletedAt) || item && typeof item.title === "string" && item.title.trim())
             .map((item) => normalizeMovieRecord(item));
         }
         if (Array.isArray(parsed.music)) {
           hasMusicPayload = true;
           importedMusic = parsed.music
-            .filter((item) => item && typeof item.title === "string" && item.title.trim())
+            .filter((item) => (item?.purged && item.deletedAt) || item && typeof item.title === "string" && item.title.trim())
             .map((item) => normalizeMusicRecord(item));
         }
         if (Array.isArray(parsed.musicFolders)) {
@@ -298,13 +299,18 @@ function handleImportJsonFile(e) {
         if (Array.isArray(parsed.notes)) {
           hasNotesPayload = true;
           importedNotes = parsed.notes
-            .filter((item) => item && ((typeof item.title === "string" && item.title.trim()) || (typeof item.text === "string" && item.text.trim())))
+            .filter((item) => (item?.purged && item.deletedAt) || item && ((typeof item.title === "string" && item.title.trim()) || (typeof item.text === "string" && (item.text.trim() || item.pictures?.length || item.id))))
             .map((item) => normalizeNoteRecord(item));
         }
       } else {
         throw new Error("Invalid format");
       }
 
+      for (const key of libraryKeys) {
+        const source = Array.isArray(parsed) ? (key === "games" ? parsed : undefined) : parsed[key];
+        const list = {games:importedGames,movies:importedMovies,music:importedMusic,notes:importedNotes}[key];
+        if (source !== undefined && (!Array.isArray(source) || source.length !== list.length || new Set(list.map(x=>x.id)).size !== list.length)) throw new Error("Некорректный раздел");
+      }
       const activeGamesInFile = importedGames.filter((g) => !g.deletedAt).length;
       const activeMoviesInFile = importedMovies.filter((m) => !m.deletedAt).length;
       const activeMusicInFile = importedMusic.filter((m) => !m.deletedAt).length;
@@ -319,7 +325,7 @@ function handleImportJsonFile(e) {
       }
 
       pendingImportPayload = {
-        games: importedGames,
+        games: importedGames, hasGamesPayload,
         movies: importedMovies,
         music: importedMusic,
         musicFolders: importedMusicFolders,
@@ -330,7 +336,9 @@ function handleImportJsonFile(e) {
         hasNotesPayload
       };
 
-      if (hasNotesPayload) {
+      if (!hasGamesPayload) {
+        dom.importFileSummary.textContent = "Игры не изменятся. Разделы для импорта: " + [hasMoviesPayload && "кино (" + activeMoviesInFile + ")", hasMusicPayload && "музыка (" + activeMusicInFile + ")", hasNotesPayload && "заметки (" + activeNotesInFile + ")"].filter(Boolean).join(", ");
+      } else if (hasNotesPayload) {
         dom.importFileSummary.textContent = `Найдено в файле: игр — ${activeGamesInFile}, кино — ${activeMoviesInFile}, музыки — ${activeMusicInFile}, заметок — ${activeNotesInFile}. Выбери способ загрузки:`;
       } else if (hasMusicPayload) {
         dom.importFileSummary.textContent = `Найдено в файле: игр — ${activeGamesInFile}, кино — ${activeMoviesInFile}, музыки — ${activeMusicInFile}. Раздел заметок не будет затронут.`;
@@ -355,7 +363,7 @@ function closeImportModeModal() {
 async function applyPendingImport(mode) {
   if (!pendingImportPayload) return;
   const {
-    games: impGames,
+    games: impGames, hasGamesPayload,
     movies: impMovies,
     music: impMusic,
     musicFolders: impFolders,
@@ -366,113 +374,28 @@ async function applyPendingImport(mode) {
     hasNotesPayload
   } = pendingImportPayload;
 
-  if (mode === "replace") {
-    revokeAllCoverObjectUrls();
-    games = impGames;
-    await persistAllItems("games", games);
-    if (hasMoviesPayload) {
-      movies = impMovies;
-      await persistAllItems("movies", movies);
-    }
-    if (hasMusicPayload) {
-      music = impMusic;
-      await persistAllItems("music", music);
-    }
-    if (hasMusicFoldersPayload) {
-      settings.musicFolders = impFolders;
-      saveSettings(settings);
-    }
-    if (hasNotesPayload) {
-      notes = impNotes;
-      await persistAllItems("notes", notes);
-    }
-    renderAll();
-    closeImportModeModal();
-    closeSettingsModal();
-    showToast("Данные заменены из бэкапа");
+  const replace = mode === "replace";
+  if (!await saveSnapshot("Перед импортом")) return;
+  const previous = {games,movies,music,notes};
+  const combine = replace ? replacementRecords : combineSection;
+  if (hasGamesPayload) games = combine(games,impGames);
+  if (hasMoviesPayload) movies = combine(movies,impMovies);
+  if (hasMusicPayload) music = combine(music,impMusic);
+  if (hasNotesPayload) notes = combine(notes,impNotes);
+  if (!await persistLibrary()) {
+    ({games,movies,music,notes}=previous);
     return;
   }
-
-  let addedGames = 0;
-  const existingGameIds = new Set(games.map((g) => g.id));
-  const existingGameTitles = new Set(getActiveGames().map((g) => g.title.trim().toLowerCase()));
-  for (const item of impGames) {
-    if (item.deletedAt) continue;
-    const normTitle = item.title.trim().toLowerCase();
-    if (!existingGameIds.has(item.id) && !existingGameTitles.has(normTitle)) {
-      games.push(item);
-      existingGameIds.add(item.id);
-      existingGameTitles.add(normTitle);
-      await persistPutItem("games", item, games);
-      addedGames += 1;
-    }
-  }
-
-  let addedMovies = 0;
-  if (hasMoviesPayload) {
-    const existingMovieIds = new Set(movies.map((m) => m.id));
-    const existingMovieTitles = new Set(getActiveMovies().map((m) => m.title.trim().toLowerCase()));
-    for (const item of impMovies) {
-      if (item.deletedAt) continue;
-      const normTitle = item.title.trim().toLowerCase();
-      if (!existingMovieIds.has(item.id) && !existingMovieTitles.has(normTitle)) {
-        movies.push(item);
-        existingMovieIds.add(item.id);
-        existingMovieTitles.add(normTitle);
-        await persistPutItem("movies", item, movies);
-        addedMovies += 1;
-      }
-    }
-  }
-
-  if (hasMusicFoldersPayload && impFolders.length > 0) {
-    const currentFolders = [...getMusicFolders()];
-    const existingFolderIds = new Set(currentFolders.map((f) => f.id));
-    impFolders.forEach((f) => {
-      if (!existingFolderIds.has(f.id)) {
-        currentFolders.push(f);
-        existingFolderIds.add(f.id);
-      }
-    });
-    settings.musicFolders = currentFolders;
+  if (hasMusicFoldersPayload) {
+    settings.musicFolders = replace ? impFolders : mergeMusicFolders(getMusicFolders(),impFolders);
     saveSettings(settings);
   }
-
-  let addedMusic = 0;
-  if (hasMusicPayload) {
-    const existingMusicIds = new Set(music.map((m) => m.id));
-    const existingMusicTitles = new Set(getActiveMusic().map((m) => m.title.trim().toLowerCase()));
-    for (const item of impMusic) {
-      if (item.deletedAt) continue;
-      const normTitle = item.title.trim().toLowerCase();
-      if (!existingMusicIds.has(item.id) && !existingMusicTitles.has(normTitle)) {
-        music.push(item);
-        existingMusicIds.add(item.id);
-        existingMusicTitles.add(normTitle);
-        await persistPutItem("music", item, music);
-        addedMusic += 1;
-      }
-    }
-  }
-
-  let addedNotes = 0;
-  if (hasNotesPayload) {
-    const existingNoteIds = new Set(notes.map((n) => n.id));
-    for (const item of impNotes) {
-      if (item.deletedAt) continue;
-      if (!existingNoteIds.has(item.id)) {
-        notes.push(item);
-        existingNoteIds.add(item.id);
-        await persistPutItem("notes", item, notes);
-        addedNotes += 1;
-      }
-    }
-  }
-
+  const [addedGames,addedMovies,addedMusic,addedNotes] = [games,movies,music,notes].map((list,i)=>list.length-previous[libraryKeys[i]].length);
+  revokeAllCoverObjectUrls();
   renderAll();
   closeImportModeModal();
   closeSettingsModal();
-  showToast(`Объединено: игр +${addedGames}, кино +${addedMovies}, музыки +${addedMusic}, заметок +${addedNotes}`);
+  showToast(replace ? "Данные заменены из бэкапа" : `Объединено: игр +${addedGames}, кино +${addedMovies}, музыки +${addedMusic}, заметок +${addedNotes}`);
 }
 
 // ==========================================
@@ -481,16 +404,16 @@ async function applyPendingImport(mode) {
 
 function getTrashedItems() {
   const trashedGames = games
-    .filter((g) => g.deletedAt !== null && Boolean(g.deletedAt))
+    .filter((g) => !g.purged && g.deletedAt !== null && Boolean(g.deletedAt))
     .map((item) => ({ section: "games", item }));
   const trashedMovies = movies
-    .filter((m) => m.deletedAt !== null && Boolean(m.deletedAt))
+    .filter((m) => !m.purged && m.deletedAt !== null && Boolean(m.deletedAt))
     .map((item) => ({ section: "movies", item }));
   const trashedMusic = music
-    .filter((m) => m.deletedAt !== null && Boolean(m.deletedAt))
+    .filter((m) => !m.purged && m.deletedAt !== null && Boolean(m.deletedAt))
     .map((item) => ({ section: "music", item }));
   const trashedNotes = notes
-    .filter((n) => n.deletedAt !== null && Boolean(n.deletedAt))
+    .filter((n) => !n.purged && n.deletedAt !== null && Boolean(n.deletedAt))
     .map((item) => ({ section: "notes", item }));
 
   return [...trashedGames, ...trashedMovies, ...trashedMusic, ...trashedNotes].sort(
@@ -574,8 +497,8 @@ async function restoreTrashedItem(section, id) {
   if (idx === -1) return;
 
   const restored = { ...list[idx], deletedAt: null, updatedAt: nowIso() };
+  if (!await persistPutItem(section,restored,list.map(x=>x.id===id?restored:x))) return showToast("Ошибка восстановления");
   list[idx] = restored;
-  await persistPutItem(section, restored, list);
   renderAll();
   renderTrashList();
   showToast(`Восстановлено: ${restored.title || "заметка"}`);
@@ -588,19 +511,9 @@ async function deleteTrashedItemPermanently(section, id) {
 
   const removedTitle = list[idx].title || "заметка";
   revokeCoverObjectUrl(id);
-  if (section === "movies") {
-    movies = movies.filter((entry) => entry.id !== id);
-    await persistAllItems("movies", movies);
-  } else if (section === "music") {
-    music = music.filter((entry) => entry.id !== id);
-    await persistAllItems("music", music);
-  } else if (section === "notes") {
-    notes = notes.filter((entry) => entry.id !== id);
-    await persistAllItems("notes", notes);
-  } else {
-    games = games.filter((entry) => entry.id !== id);
-    await persistAllItems("games", games);
-  }
+  const marker = purgeRecord(list[idx]);
+  if (!await persistPutItem(section, marker, list.map(x => x.id === id ? marker : x))) return showToast("Ошибка удаления");
+  list[idx] = marker;
   renderAll();
   renderTrashList();
   showToast(`Удалено навсегда: ${removedTitle}`);
@@ -615,15 +528,17 @@ function handleEmptyTrash() {
     `Будут удалены навсегда все записи в корзине (${trashed.length}). Это действие нельзя отменить.`,
     "Удалить навсегда",
     async () => {
-      trashed.forEach(({ item }) => revokeCoverObjectUrl(item.id));
-      games = games.filter((g) => !g.deletedAt);
-      movies = movies.filter((m) => !m.deletedAt);
-      music = music.filter((m) => !m.deletedAt);
-      notes = notes.filter((n) => !n.deletedAt);
-      await persistAllItems("games", games);
-      await persistAllItems("movies", movies);
-      await persistAllItems("music", music);
-      await persistAllItems("notes", notes);
+      const previous = {games:[...games], movies:[...movies], music:[...music], notes:[...notes]};
+      for (const {section, item} of trashed) {
+        const list = {games,movies,music,notes}[section];
+        const idx = list.findIndex(entry=>entry.id===item.id && entry.deletedAt);
+        if (idx>=0) list[idx] = purgeRecord(item);
+      }
+      if (!await persistLibrary()) {
+        ({games,movies,music,notes}=previous);
+        return;
+      }
+      trashed.forEach(({item})=>revokeCoverObjectUrl(item.id));
       renderAll();
       renderTrashList();
       showToast("Корзина очищена");

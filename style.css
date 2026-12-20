@@ -2147,7 +2147,9 @@ body.is-notes-section .workspace {
   gap: 6px;
 }
 
-.notes-sidebar-filters select {
+.notes-sidebar-filters select,
+#noteFolderFilter,
+.seasonRow select {
   width: 100%;
   min-width: 0;
   height: 32px;
@@ -3095,3 +3097,67 @@ body.is-notes-section .workspace {
   padding-top: 8px;
   border-top: 1px solid var(--border);
 }
+#explore {
+  width: min(630px,94vw);
+  max-height: 88dvh;
+  margin: auto;
+  border: 1px solid var(--border-strong);
+  border-radius: 20px;
+  padding: 0 22px 24px;
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: 0 24px 90px #0005;
+  overflow-wrap: anywhere;
+}
+#explore::backdrop { background: var(--backdrop-bg); backdrop-filter: blur(6px); }
+.exploreHead,.recordHead,.seasonRow { display:flex; align-items:center; gap:12px; }
+.exploreHead { position:sticky;top:0;background:var(--surface);justify-content:space-between;padding:18px 0;z-index:1; }
+.exploreHead h2 { font-size:21px; }
+#exploreBody,.entryList,#snapshots,.recordHead>div,#seasonRows { display:grid;gap:9px;min-width:0; }
+#exploreBody { grid-template-columns:minmax(0,1fr); }
+#exploreBody h3 { margin:12px 0 0;font-size:15px; }
+#exploreBody p,.exploreHead h2,#exploreBody .recordHead h3 { margin:0; }
+#exploreBody p:empty { display:none; }
+#exploreBody .recordHead { align-items:flex-start; }
+#exploreBody .recordHead>div { flex:1; }
+#exploreBody button { white-space:normal; }
+#exploreBody small { color:var(--text-muted);font-size:12px;display:block;margin-top:4px; }
+#exploreBody input { width:100%;padding:12px;border:1px solid var(--border-strong);background:var(--bg);color:inherit;border-radius:10px; }
+.entryLink { display:flex;align-items:center;gap:12px;padding:10px;border-radius:12px;background:var(--bg);border:1px solid var(--border);color:inherit;text-align:left;font:inherit;cursor:pointer;overflow-wrap:anywhere; }
+.entryLink:hover { border-color:var(--focus);background:var(--surface-hover); }
+.entryLink img { width:52px;height:54px;object-fit:cover;border-radius:7px; }
+.recordHead img { width:40%;max-height:280px;object-fit:contain;border-radius:12px; }
+.recordReview { white-space:pre-wrap;line-height:1.6; }
+.overviewTiles { display:grid;grid-template-columns:repeat(4,1fr);gap:8px; }
+.overviewTiles button { flex-direction:column;font-size:13px;gap:4px; }
+.overviewTiles strong { font-size:24px;color:var(--session-text); }
+.activityMap { display:grid;grid-template-columns:repeat(28,1fr);gap:3px; }
+.activityMap span { aspect-ratio:1;border-radius:3px;background:var(--border); }
+.seasonRow label { display:flex;align-items:center;gap:8px;flex:1; }
+.seasonRow input[type=checkbox] { width:18px;height:18px; }
+.seasonRow select { width:45%; }
+#seasonPanel { display:grid;gap:6px; }
+#seasonPanel[hidden] { display:none; }
+#addSeason { margin-top:8px; }
+.status-paused { color:var(--star);background-color:var(--planned-bg); }
+.status-waiting { color:var(--session-text);background-color:var(--session-bg); }
+.fill-paused { background:var(--star); }
+.fill-waiting { background:var(--session-text); }
+.compact .cards-grid { grid-template-columns:repeat(auto-fill,minmax(min(190px,100%),1fr));gap:10px; }
+.posters[data-section=movies] .cards-grid .card-body { display:none; }
+.posters[data-section=movies] .cards-grid .card-cover-wrap { aspect-ratio:2/3;height:auto; }
+.posters[data-section=movies] .card-cover-wrap img { object-fit:cover; }
+.wheel { width:70px;aspect-ratio:1;border:5px solid var(--border-strong);border-radius:100%;margin:0 auto 10px; }
+@media(max-width:540px){
+  .overviewTiles { grid-template-columns:repeat(2,1fr); }
+  #explore { padding-inline:14px; }
+  .topbar-actions { gap:5px; }
+  #globalFind { padding-inline:8px; }
+  .compact .cards-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+#notePictures { display:flex;gap:6px;overflow-x:auto;flex-shrink:0; }
+#noteFolderFilter { width:100%;min-height:32px; }
+#noteTools { margin-block:4px; }
+.wheelName { text-align:center;font-weight:600; }
+#snapshots:not(:empty) { margin-top:12px; }
+#snapshots button, [id$="Suggestion"] { white-space:normal;overflow-wrap:anywhere; }

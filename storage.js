@@ -11,6 +11,7 @@ function openDatabase() {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
     request.onupgradeneeded = (e) => {
       const db = e.target.result;
+      if (!db.objectStoreNames.contains("snapshots")) db.createObjectStore("snapshots", { keyPath: "id" });
       if (!db.objectStoreNames.contains(STORE_NAME)) {
         db.createObjectStore(STORE_NAME, { keyPath: "id" });
       }
@@ -111,6 +112,16 @@ async function initializeStorage() {
     dbInstance = await openDatabase();
     usingIndexedDB = true;
 
+    for (const key of libraryKeys) {
+      const lsKey = getLsKeyForSection(key);
+      if (!getLsFlag(lsKey + "_pending")) continue;
+      const fallback = readLocalStorageList(lsKey);
+      if (!fallback) continue;
+      const normalizer = {games: normalizeGameRecord, movies: normalizeMovieRecord, music: normalizeMusicRecord, notes: normalizeNoteRecord}[key];
+      const current = await idbGetAll(dbInstance,key);
+      await idbSaveAll(dbInstance,key,mergeRecords(current,fallback,normalizer));
+      setLsFlag(lsKey + "_pending","");
+    }
     let loadedGames = [];
     let migratedCount = 0;
     const idbGames = await idbGetAll(dbInstance, STORE_NAME);
@@ -165,7 +176,7 @@ async function initializeStorage() {
     const idbMusic = await idbGetAll(dbInstance, MUSIC_STORE_NAME);
     if (idbMusic.length > 0) {
       loadedMusic = idbMusic.map((item) => normalizeMusicRecord(item));
-    } else if (legacyMusic && legacyMusic.length > 0) {
+    } else if (!getLsFlag("music_migrated") && legacyMusic && legacyMusic.length > 0) {
       loadedMusic = legacyMusic.map((item) => normalizeMusicRecord(item));
       await idbSaveAll(dbInstance, MUSIC_STORE_NAME, loadedMusic);
     }
@@ -174,17 +185,19 @@ async function initializeStorage() {
     const idbNotes = await idbGetAll(dbInstance, NOTES_STORE_NAME);
     if (idbNotes.length > 0) {
       loadedNotes = idbNotes.map((item) => normalizeNoteRecord(item));
-    } else if (legacyNotes && legacyNotes.length > 0) {
+    } else if (!getLsFlag("notes_migrated") && legacyNotes && legacyNotes.length > 0) {
       loadedNotes = legacyNotes.map((item) => normalizeNoteRecord(item));
       await idbSaveAll(dbInstance, NOTES_STORE_NAME, loadedNotes);
     }
 
+    setLsFlag("music_migrated", "1");
+    setLsFlag("notes_migrated", "1");
     return { games: loadedGames, movies: loadedMovies, music: loadedMusic, notes: loadedNotes, migratedCount };
   } catch (err) {
     console.error("[PlayLog IDB] initializeStorage failed, falling back to localStorage:", err);
     usingIndexedDB = false;
     return {
-      games: legacyGames ? legacyGames.map((item) => normalizeGameRecord(item, true)) : cloneList(DEFAULT_GAMES),
+      games: legacyGames ? legacyGames.map((item) => normalizeGameRecord(item)) : cloneList(DEFAULT_GAMES),
       movies: legacyMovies ? legacyMovies.map((item) => normalizeMovieRecord(item)) : cloneList(DEFAULT_MOVIES),
       music: legacyMusic ? legacyMusic.map((item) => normalizeMusicRecord(item)) : [],
       notes: legacyNotes ? legacyNotes.map((item) => normalizeNoteRecord(item)) : [],
@@ -234,7 +247,7 @@ async function persistPutItem(section, item, allSectionItems, options = {}) {
       console.error(`[PlayLog IDB] persistPutItem(${section}) failed:`, err);
     }
   }
-  if (!saved) {
+  if (!usingIndexedDB) {
     saved = await saveListToLocalStorage(getLsKeyForSection(section), allSectionItems);
   }
   if (saved && !options.skipCloudSync && typeof scheduleCloudPush === "function") {
@@ -256,7 +269,7 @@ async function persistAllItems(section, allSectionItems, options = {}) {
       console.error(`[PlayLog IDB] persistAllItems(${section}) failed:`, err);
     }
   }
-  if (!saved) {
+  if (!usingIndexedDB) {
     saved = await saveListToLocalStorage(getLsKeyForSection(section), allSectionItems);
   }
   if (saved && !options.skipCloudSync && typeof scheduleCloudPush === "function") {
@@ -269,6 +282,7 @@ async function saveListToLocalStorage(lsKey, list) {
   try {
     const serialized = await serializeListForStorage(list);
     localStorage.setItem(lsKey, JSON.stringify(serialized));
+    localStorage.setItem(lsKey + "_pending","1");
     return true;
   } catch (err) {
     console.error(`[PlayLog Storage] saveListToLocalStorage(${lsKey}) failed:`, err);
@@ -457,6 +471,7 @@ function normalizeCoverValue(rawCover) {
 }
 
 function normalizeGameRecord(item, forceLegacyScale = false) {
+  if (item?.purged && item.deletedAt) return purgeRecord(item, item.deletedAt);
   const isLegacy = forceLegacyScale || item.ratingScale !== 10;
   let ratingNum = Number(item.rating) || 0;
   if (isLegacy && ratingNum > 0 && ratingNum <= 5) {
@@ -497,16 +512,18 @@ function normalizeGameRecord(item, forceLegacyScale = false) {
     ratingScale: 10,
     link: safeLink,
     platinum: gameType === "session" ? false : Boolean(item.platinum),
-    playthroughs: gameType === "session" ? 0 : rawPlaythroughs,
+    playthroughs: gameType === "session" ? 0 : Math.max(status === "completed" ? 1 : 0, rawPlaythroughs),
     pinned: Boolean(item.pinned),
     createdAt,
     updatedAt,
     deletedAt,
+    universe: String(item.universe || "").trim(),
     review: typeof item.review === "string" ? item.review.trim() : ""
   };
 }
 
 function normalizeMovieRecord(item) {
+  if (item?.purged && item.deletedAt) return purgeRecord(item, item.deletedAt);
   const createdAt = toIsoTimestamp(item.createdAt, toIsoTimestamp(item.updatedAt, nowIso()));
   const updatedAt = toIsoTimestamp(item.updatedAt, createdAt);
   const deletedAt = item.deletedAt ? toIsoTimestamp(item.deletedAt, null) : null;
@@ -528,6 +545,8 @@ function normalizeMovieRecord(item) {
     title: String(item.title || "").trim(),
     cover: normalizeCoverValue(item.cover),
     mediaType,
+    category: String(item.category || ""),
+    seasons: mediaType === "series" ? cleanSeasons(item.seasons) : [],
     status,
     releaseYear,
     genre: typeof item.genre === "string" ? normalizeGenreString(item.genre) : "",
@@ -541,11 +560,13 @@ function normalizeMovieRecord(item) {
     createdAt,
     updatedAt,
     deletedAt,
+    universe: String(item.universe || "").trim(),
     review: typeof item.review === "string" ? item.review.trim() : ""
   };
 }
 
 function normalizeMusicRecord(item) {
+  if (item?.purged && item.deletedAt) return purgeRecord(item, item.deletedAt);
   const createdAt = toIsoTimestamp(item.createdAt, toIsoTimestamp(item.updatedAt, nowIso()));
   const updatedAt = toIsoTimestamp(item.updatedAt, createdAt);
   const deletedAt = item.deletedAt ? toIsoTimestamp(item.deletedAt, null) : null;
@@ -567,11 +588,13 @@ function normalizeMusicRecord(item) {
     createdAt,
     updatedAt,
     deletedAt,
+    universe: String(item.universe || "").trim(),
     review: typeof item.review === "string" ? item.review.trim() : ""
   };
 }
 
 function normalizeNoteRecord(item) {
+  if (item?.purged && item.deletedAt) return purgeRecord(item, item.deletedAt);
   const safe = item && typeof item === "object" ? item : {};
   const fallbackNow = nowIso();
   const createdAt = toIsoTimestamp(safe.createdAt, toIsoTimestamp(safe.updatedAt, fallbackNow)) || fallbackNow;
@@ -582,6 +605,10 @@ function normalizeNoteRecord(item) {
     id: String(safe.id || generateId("note")),
     title: typeof safe.title === "string" ? safe.title.trim() : "",
     text: typeof safe.text === "string" ? safe.text.trim() : "",
+    remindAt: toIsoTimestamp(safe.remindAt),
+    folder: String(safe.folder || ""),
+    pictures: cleanPictures(safe.pictures),
+    history: cleanHistory(safe.history),
     tag: typeof safe.tag === "string" ? normalizeGenreString(safe.tag) : "",
     pinned: Boolean(safe.pinned),
     createdAt,

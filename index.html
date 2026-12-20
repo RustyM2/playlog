@@ -28,6 +28,7 @@
       </div>
 
       <div class="topbar-actions">
+        <button class="btn btn-secondary" id="globalFind" title="Поиск везде (Ctrl + K)">Поиск</button>
         <button class="btn btn-primary" id="openAddBtn" type="button">
           <span class="btn-add-plus">+</span>
           <span class="btn-add-label" id="openAddLabel">Добавить игру</span>
@@ -47,6 +48,7 @@
     <div class="sidebar-body">
       <div class="sidebar-section">
         <span class="sidebar-section-title">Разделы</span>
+        <button class="sidebar-nav-btn" id="overviewBtn">Обзор</button>
         <nav class="sidebar-nav" id="sidebarNav">
           <button class="sidebar-nav-btn active" type="button" data-section="games">
             <span>Игры</span>
@@ -136,6 +138,7 @@
              autocomplete="off">
             <button class="btn btn-primary btn-compact notes-new-btn" id="notesNewBtn" type="button" title="Новая заметка (N)">+ Новая</button>
           </div>
+          <select id="noteFolderFilter" aria-label="Папка заметок"><option value="">Все папки</option></select>
           <div class="notes-sidebar-filters">
             <select id="notesTagFilter" aria-label="Фильтр по тегу">
               <option value="all">Все теги</option>
@@ -217,6 +220,8 @@
             </div>
           </div>
 
+          <div id="notePictures"></div>
+          <button class="btn btn-secondary" type="button" id="noteTools">Связи, шаблоны и история</button>
           <div class="notes-md-toolbar" id="notesMdToolbar" role="toolbar" aria-label="Форматирование Markdown">
             <button class="md-tool-btn" type="button" data-md-action="h2" title="Заголовок H2">H2</button>
             <button class="md-tool-btn" type="button" data-md-action="bold" title="Жирный (**текст**)"><strong>B</strong></button>
@@ -328,6 +333,8 @@
 
     <section id="itemsContainer" aria-live="polite"></section>
   </main>
+  <datalist id="worldNames"></datalist>
+  <dialog id="explore"><div class="exploreHead"><h2 id="exploreTitle"></h2><button type="button" class="icon-close" id="dismissExplore" aria-label="Закрыть">×</button></div><div id="exploreBody"></div></dialog>
 
   <!-- Модальное окно добавления / редактирования игры -->
   <div class="modal-backdrop" id="gameModal" hidden>
@@ -349,10 +356,10 @@
               required
               placeholder="Например, Mordhau, The Witcher 3, League of Legends..."
              autocomplete="off">
-            <button class="btn btn-secondary" id="searchCoverBtn" type="button">Найти обложку</button>
+            <button class="btn btn-secondary" id="searchCoverBtn" type="button">Обложка и данные</button>
           </div>
           <p class="field-hint" id="coverSearchStatus">
-            Нажми «Найти обложку» (поиск по базе игр), вставь ссылку, перетащи файл или нажми Ctrl+V.
+            Нажми «Обложка и данные» (поиск по базе игр), вставь ссылку, перетащи файл или нажми Ctrl+V.
           </p>
         </div>
 
@@ -397,6 +404,8 @@
               <option value="playing">Играю</option>
               <option value="completed" selected>Пройдено</option>
               <option value="planned">В планах</option>
+              <option value="paused">На паузе</option>
+              <option value="waiting">Жду выхода</option>
               <option value="dropped">Дропнул</option>
             </select>
           </div>
@@ -425,6 +434,7 @@
         </div>
 
         <div class="field">
+          <label>Вселенная<input id="gameUniverse" list="worldNames" placeholder="Необязательно"></label>
           <label for="gameGenreInput">Жанр / теги (через запятую)</label>
           <input
             id="gameGenreInput"
@@ -518,7 +528,7 @@
               required
               placeholder="Например, Интерстеллар, Аркейн, Дюна..."
              autocomplete="off">
-            <button class="btn btn-secondary" id="searchPosterBtn" type="button">Найти постер</button>
+            <button class="btn btn-secondary" id="searchPosterBtn" type="button">Постер и данные</button>
           </div>
           <p class="field-hint" id="posterSearchStatus">
             Нажми «Найти постер», вставь ссылку, перетащи файл или нажми Ctrl+V.
@@ -566,6 +576,8 @@
               <option value="watching">Смотрю</option>
               <option value="completed" selected>Посмотрел</option>
               <option value="planned">В планах</option>
+              <option value="paused">На паузе</option>
+              <option value="waiting">Жду выхода</option>
               <option value="dropped">Дропнул</option>
             </select>
           </div>
@@ -576,6 +588,8 @@
           </div>
         </div>
 
+        <label class="field">Категория<select id="subtype"><option value="">Обычная</option><option>Аниме</option><option>Мультфильм</option><option>Мультсериал</option><option>Документальное</option><option>Мини-сериал</option></select></label>
+        <div id="seasonPanel"><div id="seasonRows"></div><button class="btn btn-secondary" type="button" id="addSeason">+ Сезон</button></div>
         <div class="fields-row fields-row-3" id="seriesProgressFields" hidden>
           <div class="field">
             <label for="movieSeasonInput">Сезон</label>
@@ -586,12 +600,13 @@
             <input id="movieEpisodeInput" type="number" min="0" max="9999" step="1" placeholder="1" autocomplete="off">
           </div>
           <div class="field">
-            <label for="movieTotalEpisodesInput">Всего серий</label>
+            <label for="movieTotalEpisodesInput">Серий в сезоне</label>
             <input id="movieTotalEpisodesInput" type="number" min="0" max="9999" step="1" placeholder="0" autocomplete="off">
           </div>
         </div>
 
         <div class="field">
+          <label>Вселенная<input id="movieUniverse" list="worldNames" placeholder="Необязательно"></label>
           <label for="movieGenreInput">Жанры / теги (через запятую)</label>
           <input
             id="movieGenreInput"
@@ -665,10 +680,10 @@
           <label for="musicTitleInput">Исполнитель или группа</label>
           <div class="input-with-btn">
             <input id="musicTitleInput" type="text" required placeholder="Например: Radiohead" autocomplete="off">
-            <button class="btn btn-secondary" id="searchMusicCoverBtn" type="button">Найти обложку</button>
+            <button class="btn btn-secondary" id="searchMusicCoverBtn" type="button">Обложка и данные</button>
           </div>
           <p class="field-hint" id="musicCoverSearchStatus">
-            Нажми «Найти обложку», вставь ссылку, перетащи файл или нажми Ctrl+V.
+            Нажми «Обложка и данные», вставь ссылку, перетащи файл или нажми Ctrl+V.
           </p>
           <div class="cover-ext-links" id="musicCoverSearchLinks" hidden></div>
           <div class="cover-results" id="musicCoverResults" hidden></div>
@@ -710,6 +725,7 @@
         </div>
 
         <div class="field">
+          <label>Вселенная<input id="musicUniverse" list="worldNames" placeholder="Необязательно"></label>
           <label for="musicGenreInput">Жанр / теги (через запятую)</label>
           <input
             id="musicGenreInput"
@@ -879,16 +895,17 @@ Disco Elysium"
         <div class="settings-block">
           <h3>Резервная копия и экспорт</h3>
           <p class="field-hint">
-            Игры, фильмы, сериалы и локальные обложки хранятся в IndexedDB. JSON-бэкап сохраняет оба
-            раздела в одном файле, а CSV выгружает текущий открытый раздел.
+            JSON сохраняет все разделы, обложки и скриншоты. CSV выгружает текущий раздел. Здесь хранятся три последние ежедневные копии и три копии перед заменой или импортом. Скачай нужную и открой через «Импорт JSON». При очистке данных браузера локальные копии тоже исчезнут.
           </p>
           <div class="settings-actions">
+            <button class="btn btn-secondary" type="button" id="showCopies">Локальные копии ↓</button>
             <button class="btn btn-secondary" id="exportJsonBtn" type="button">Экспорт JSON (всё)</button>
             <button class="btn btn-secondary" id="shareJsonBtn" type="button" hidden>Поделиться JSON</button>
             <button class="btn btn-secondary" id="exportCsvBtn" type="button">Экспорт CSV</button>
             <label class="btn btn-ghost file-label" for="importJsonInput">Импорт JSON</label>
             <input id="importJsonInput" type="file" accept=".json,application/json" hidden>
           </div>
+          <div id="snapshots"></div>
         </div>
 
         <div class="settings-block">
@@ -1046,6 +1063,8 @@ Disco Elysium"
   <script src="notes.js" defer></script>
   <script src="backup.js" defer></script>
   <script src="sync.js" defer></script>
+  <script src="library.js" defer></script>
+  <script src="explore.js" defer></script>
   <script src="app.js" defer></script>
 </body>
 </html>

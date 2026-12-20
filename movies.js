@@ -10,22 +10,20 @@ function createQuickEpisodeBtn(series) {
   btn.title = "Отметить следующую серию";
   btn.addEventListener("click", async (e) => {
     e.stopPropagation();
+    if (series.totalEpisodes && series.episode >= series.totalEpisodes) return showToast("Сезон уже просмотрен");
     const nextSeason = Number(series.season) > 0 ? Number(series.season) : 1;
     const nextEpisode = (Number(series.episode) || 0) + 1;
     const totalEp = Number(series.totalEpisodes) || 0;
-    await updateMovieField(series.id, { season: nextSeason, episode: nextEpisode });
+    const patch = { season: nextSeason, episode: nextEpisode };
 
     if (totalEp > 0 && nextEpisode >= totalEp && series.status !== "completed") {
-      openConfirmModal(
-        "Сериал досмотрен?",
-        `«${series.title}»: отмечена ${nextEpisode} из ${totalEp} серий. Перевести статус в «Посмотрел»?`,
-        "Посмотрел",
-        async () => {
-          await updateMovieField(series.id, { status: "completed" });
-          showToast(`${series.title}: статус «Посмотрел»`);
-        }
-      );
+      const seasons = cleanSeasons(series.seasons);
+      while (seasons.length < Math.min(99,nextSeason)) seasons.push({done:false,rating:0});
+      if (seasons[nextSeason-1]) seasons[nextSeason-1].done = true;
+      await updateMovieField(series.id, {...patch,seasons});
+      showToast("Сезон отмечен просмотренным");
     } else {
+      await updateMovieField(series.id,patch);
       showToast(`${series.title}: ${nextSeason} сезон, ${nextEpisode} серия`);
     }
   });
@@ -33,6 +31,7 @@ function createQuickEpisodeBtn(series) {
 }
 
 function formatSeriesProgress(item) {
+  if (item.seasons?.length) return "Сезоны: " + item.seasons.filter(s => s.done).length + "/" + item.seasons.length;
   const s = Number(item.season) || 0;
   const e = Number(item.episode) || 0;
   if (s > 0 && e > 0) return `${s} сезон, ${e} серия`;
@@ -46,7 +45,7 @@ function buildMovieCardElement(movie) {
   const card = document.createElement("article");
   card.className = "game-card";
   card.dataset.itemId = movie.id;
-  card.addEventListener("click", () => openMovieModal(movie.id));
+  card.addEventListener("click", () => showRecord("movies", movie));
 
   const coverWrap = document.createElement("div");
   coverWrap.className = "card-cover-wrap";
@@ -140,7 +139,7 @@ function buildMovieTableRow(movie) {
   const isSeries = movie.mediaType === "series";
   const tr = document.createElement("tr");
   tr.dataset.itemId = movie.id;
-  tr.addEventListener("click", () => openMovieModal(movie.id));
+  tr.addEventListener("click", () => showRecord("movies", movie));
 
   const tdTitle = document.createElement("td");
   const cellBox = document.createElement("div");
@@ -216,6 +215,8 @@ function setModalMovieType(type) {
   dom.movieTypeSwitch.querySelectorAll("[data-movie-type]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.movieType === modalMovieType);
   });
+  document.getElementById("seasonPanel").hidden = modalMovieType !== "series";
+  dom.movieStatusSelect.querySelector("[value=waiting]").textContent = modalMovieType === "series" ? "Жду новый сезон" : "Жду фильм";
   dom.seriesProgressFields.hidden = modalMovieType !== "series";
 }
 
@@ -230,6 +231,7 @@ function openMovieModal(id) {
   dom.movieModalTitle.textContent = existing
     ? "Редактировать запись"
     : (currentMovieMode === "series" ? "Добавить сериал" : "Добавить фильм");
+  fillWorld("movie", existing);
   dom.movieTitleInput.value = existing ? existing.title : "";
 
   if (existing && (existing.cover instanceof Blob || (typeof existing.cover === "string" && existing.cover.startsWith("data:image/")))) {
@@ -247,6 +249,8 @@ function openMovieModal(id) {
   dom.movieStatusSelect.value = existing
     ? existing.status
     : (currentFilter !== "all" ? currentFilter : "completed");
+  document.getElementById("subtype").value = existing?.category || "";
+  editSeasons(existing?.seasons);
   dom.movieYearInput.value = existing && existing.releaseYear ? existing.releaseYear : "";
   dom.movieSeasonInput.value = existing && Number(existing.season) > 0 ? existing.season : "";
   dom.movieEpisodeInput.value = existing && Number(existing.episode) > 0 ? existing.episode : "";
@@ -301,6 +305,7 @@ async function handleSaveMovie(e) {
     : modalMovieRating;
 
   const isSeries = modalMovieType === "series";
+  if (isSeries && Number(dom.movieTotalEpisodesInput.value)>0 && Number(dom.movieEpisodeInput.value)>Number(dom.movieTotalEpisodesInput.value)) return showToast("Серия выходит за пределы сезона");
   const now = nowIso();
   const payload = {
     id,
@@ -309,7 +314,10 @@ async function handleSaveMovie(e) {
     mediaType: modalMovieType,
     status: dom.movieStatusSelect.value,
     releaseYear,
+    universe: document.getElementById("movieUniverse").value.trim(),
     genre: normalizeGenreString(dom.movieGenreInput.value),
+    seasons: isSeries ? readSeasons() : [],
+    category: document.getElementById("subtype").value,
     season: isSeries ? Math.max(0, Math.floor(Number(dom.movieSeasonInput.value) || 0)) : 0,
     episode: isSeries ? Math.max(0, Math.floor(Number(dom.movieEpisodeInput.value) || 0)) : 0,
     totalEpisodes: isSeries ? Math.max(0, Math.floor(Number(dom.movieTotalEpisodesInput.value) || 0)) : 0,
@@ -323,16 +331,7 @@ async function handleSaveMovie(e) {
     review: dom.movieReviewInput.value.trim()
   };
 
-  if (existingIdx !== -1) {
-    movies[existingIdx] = payload;
-    showToast("Изменения сохранены");
-  } else {
-    movies.unshift(payload);
-    showToast(isSeries ? "Сериал добавлен" : "Фильм добавлен");
-  }
-
-  const saved = await persistPutItem("movies", payload, movies);
-  if (!saved) showToast("Не удалось сохранить в хранилище.");
+  if (!await saveFormRecord("movies",payload,movies)) return;
   renderAll();
   closeMovieModal();
 }
@@ -390,11 +389,11 @@ async function handleSearchMoviePosters() {
 
   const candidates = [];
   const seen = new Set();
-  const pushCandidate = (url, label) => {
+  const pushCandidate = (url, label, info = {}) => {
     const clean = sanitizeCoverUrl(url);
     if (!clean || seen.has(clean)) return;
     seen.add(clean);
-    candidates.push({ url: clean, label });
+    candidates.push({ url: clean, label, info });
   };
 
   const isSeries = modalMovieType === "series";
@@ -409,7 +408,7 @@ async function handleSearchMoviePosters() {
             const art = item.artworkUrl100 || "";
             if (art) {
               const hiRes = art.replace("100x100bb", "600x600bb");
-              pushCandidate(hiRes, item.trackName || item.collectionName || query);
+              pushCandidate(hiRes, item.trackName || item.collectionName || query, {year: item.releaseDate?.slice(0,4), genre: item.primaryGenreName, link: item.trackViewUrl || item.collectionViewUrl});
             }
           });
         })
@@ -426,7 +425,7 @@ async function handleSearchMoviePosters() {
             data.results.slice(0, 6).forEach((item) => {
               const imgPath = item.backdrop_path || item.poster_path;
               if (imgPath) {
-                pushCandidate(`https://image.tmdb.org/t/p/w780${imgPath}`, item.title || item.name || query);
+                pushCandidate(`https://image.tmdb.org/t/p/w780${imgPath}`, item.title || item.name || query, {year: (item.release_date || item.first_air_date)?.slice(0,4), link: "https://www.themoviedb.org/" + (isSeries ? "tv/" : "movie/") + item.id});
               }
             });
           })
@@ -441,7 +440,8 @@ async function handleSearchMoviePosters() {
       return;
     }
 
-    renderCandidatePicker(dom.posterResults, candidates, (url) => {
+    renderCandidatePicker(dom.posterResults, candidates, (url, candidate) => {
+      suggestInfo("movie", candidate);
       clearPendingMovieUpload();
       dom.posterUrlInput.value = url;
       dom.posterUrlInput.placeholder = "https://...";

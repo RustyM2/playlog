@@ -1,4 +1,4 @@
-const CACHE_NAME = "playlog-shell-v13";
+const CACHE_NAME = "playlog-shell-v14";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -12,6 +12,8 @@ const APP_SHELL = [
   "./notes.js",
   "./backup.js",
   "./sync.js",
+  "./library.js",
+  "./explore.js",
   "./app.js",
   "./manifest.json",
   "./icon.svg"
@@ -29,7 +31,7 @@ self.addEventListener("activate", (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys
-          .filter((key) => key !== CACHE_NAME)
+          .filter((key) => key.startsWith("playlog-shell-") && key !== CACHE_NAME)
           .map((key) => caches.delete(key))
       )
     )
