@@ -20,6 +20,7 @@ let noteFindQuery = "";
 let noteFindIndex = -1;
 let noteFindTextMatches = [];
 let noteFindMarkNodes = [];
+let lastPasteSkipSmart = false;
 
 function loadNoteEditorMode() {
   try {
@@ -176,7 +177,14 @@ function initNotesWorkspace() {
     }
   });
 
-  dom.notesTextArea.addEventListener("keydown", handleNoteTextareaKeydown);
+  dom.notesTextArea.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "v") {
+      lastPasteSkipSmart = true;
+      setTimeout(() => { lastPasteSkipSmart = false; }, 250);
+    }
+    handleNoteTextareaKeydown(e);
+  });
+  dom.notesTextArea.addEventListener("paste", handleNoteSmartPaste);
 
   // Горячие клавиши Ctrl+S и Ctrl+F внутри раздела «Заметки»
   dom.notesWorkspace.addEventListener("keydown", (e) => {
@@ -1069,6 +1077,105 @@ function handleNoteTextareaKeydown(e) {
   }
 }
 
+function htmlFragmentToMarkdown(html) {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  function walk(node) {
+    if (node.nodeType === Node.TEXT_NODE) return node.nodeValue || "";
+    if (node.nodeType !== Node.ELEMENT_NODE) return "";
+    const tag = node.tagName.toLowerCase();
+    if (tag === "script" || tag === "style") return "";
+    if (tag === "br") return "\n";
+    if (tag === "pre") {
+      const code = node.textContent || "";
+      return `\n\`\`\`\n${code.replace(/\n$/, "")}\n\`\`\`\n`;
+    }
+    if (tag === "code") {
+      return `\`${node.textContent || ""}\``;
+    }
+    const inner = Array.from(node.childNodes).map(walk).join("");
+    if (tag === "strong" || tag === "b") return inner.trim() ? `**${inner.trim()}**` : "";
+    if (tag === "em" || tag === "i") return inner.trim() ? `*${inner.trim()}*` : "";
+    if (tag === "s" || tag === "del" || tag === "strike") return inner.trim() ? `~~${inner.trim()}~~` : "";
+    if (tag === "a") {
+      const href = node.getAttribute("href") || "";
+      return href && /^https?:\/\//i.test(href) ? `[${inner.trim() || href}](${href})` : inner;
+    }
+    if (tag === "h1") return `\n\n# ${inner.trim()}\n\n`;
+    if (tag === "h2") return `\n\n## ${inner.trim()}\n\n`;
+    if (tag === "h3" || tag === "h4" || tag === "h5" || tag === "h6") return `\n\n### ${inner.trim()}\n\n`;
+    if (tag === "li") {
+      const parent = node.parentElement ? node.parentElement.tagName.toLowerCase() : "";
+      if (parent === "ol") {
+        const idx = Array.from(node.parentElement.children).indexOf(node) + 1;
+        return `${idx}. ${inner.trim()}\n`;
+      }
+      return `- ${inner.trim()}\n`;
+    }
+    if (tag === "ul" || tag === "ol") return `\n${inner}\n`;
+    if (tag === "blockquote") {
+      return `\n${inner.trim().split("\n").map((l) => `> ${l}`).join("\n")}\n\n`;
+    }
+    if (tag === "p" || tag === "div") return `${inner}\n\n`;
+    return inner;
+  }
+  return walk(doc.body)
+    .replace(/\r\n/g, "\n")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+function smartFormatMarkdown(raw) {
+  if (!raw || typeof raw !== "string") return raw || "";
+  const text = raw.replace(/\r\n/g, "\n");
+  const segments = text.split(/(```[\s\S]*?```)/g);
+
+  return segments.map((seg, idx) => {
+    if (idx % 2 === 1) return seg; // Не трогаем блоки кода
+    let out = seg;
+
+    // Если в одной строке склеен заголовок ### ... после другого текста
+    out = out.replace(/([^\n])\s+(#{1,3}\s+(?=\S))/g, "$1\n\n$2");
+
+    // Разбиваем склеенные маркеры списков вида "* **Ключ:**", "- **Ключ:**", "• пункт"
+    out = out.replace(/([^\n])\s+\*\s+(\*\*[^*\n]+\*\*)/g, "$1\n- $2");
+    out = out.replace(/([^\n])\s+-\s+(\*\*[^*\n]+\*\*)/g, "$1\n- $2");
+    out = out.replace(/([^\n])\s+•\s+/g, "$1\n- ");
+
+    // После заголовка перед первым пунктом списка — пустая строка
+    out = out.replace(/^(#{1,3}\s+[^\n]+)\n(-\s+)/gm, "$1\n\n$2");
+
+    // Убираем лишние 3+ пустых строк
+    out = out.replace(/\n{3,}/g, "\n\n");
+    return out;
+  }).join("");
+}
+
+function handleNoteSmartPaste(e) {
+  if (lastPasteSkipSmart) {
+    lastPasteSkipSmart = false;
+    return;
+  }
+  if (!activeNoteId || !e.clipboardData) return;
+  const plain = e.clipboardData.getData("text/plain") || "";
+  const html = e.clipboardData.getData("text/html") || "";
+  if (!plain && !html) return;
+
+  // Если вставляют чистый текст без HTML и без склеенного Markdown — не мешаем браузеру
+  const candidate = html && /<(h[1-6]|strong|b|em|i|ul|ol|li|pre|blockquote)\b/i.test(html)
+    ? smartFormatMarkdown(htmlFragmentToMarkdown(html))
+    : smartFormatMarkdown(plain);
+
+  if (!candidate || candidate === plain) return;
+
+  e.preventDefault();
+  const ta = dom.notesTextArea;
+  replaceTextareaSelection(ta, candidate, ta.selectionStart, ta.selectionEnd, ta.selectionStart + candidate.length, ta.selectionStart + candidate.length);
+  if (noteEditorMode === "split") {
+    renderActiveNotePreview();
+  }
+}
+
 function replaceTextareaSelection(ta, replacement, start, end, nextSelStart, nextSelEnd) {
   const before = ta.value.slice(0, start);
   const after = ta.value.slice(end);
@@ -1106,6 +1213,22 @@ function applyMarkdownToolbarAction(action) {
     return { lineStart, lineEnd };
   };
 
+  if (action === "auto-format") {
+    const hasSel = end > start;
+    const source = hasSel ? selected : val;
+    const formatted = smartFormatMarkdown(source);
+    if (formatted === source) {
+      showToast("Текст уже отформатирован");
+      return;
+    }
+    if (hasSel) {
+      replaceTextareaSelection(ta, formatted, start, end, start, start + formatted.length);
+    } else {
+      replaceTextareaSelection(ta, formatted, 0, val.length, Math.min(start, formatted.length), Math.min(start, formatted.length));
+    }
+    showToast("Форматирование применено");
+    return;
+  }
   if (action === "bold") {
     wrapInline("**", "**", "жирный текст");
     return;
@@ -1188,9 +1311,36 @@ function applyMarkdownToolbarAction(action) {
   }
 
   if (action === "to-checklist") {
+    const hasH3Headings = lines.some((l) => /^\s*(?:[-*]\s+\[[ xX]\]\s*)?#{3,6}\s+/.test(l));
+    const hasAnyHeadings = hasH3Headings || lines.some((l) => /^\s*(?:[-*]\s+\[[ xX]\]\s*)?#{1,6}\s+/.test(l));
     const next = lines
       .map((line) => {
-        if (!line.trim()) return line;
+        const trimmed = line.trim();
+        if (!trimmed) return line;
+
+        // Очищаем уже ошибочно поставленный "- [ ] ### ..."
+        const cleanHeadingMatch = /^(?:[-*]\s+\[[ xX]\]\s*)?(#{1,6})\s+(.+)$/.exec(trimmed);
+        if (hasAnyHeadings && cleanHeadingMatch) {
+          const level = cleanHeadingMatch[1].length;
+          const titleText = cleanHeadingMatch[2].trim();
+          // Если в выделении есть ### (игры), оставляем ## (этапы) обычным заголовком
+          if (hasH3Headings && level <= 2) {
+            return `${cleanHeadingMatch[1]} ${titleText}`;
+          }
+          const body = titleText.replace(/^\*\*(.+)\*\*$/, "$1");
+          return `- [ ] **${body}**`;
+        }
+
+        // Если в выделении есть заголовки-пункты, подпункты (Длительность, Для серий и т.п.)
+        // оставляем обычными пунктами списка без чекбокса
+        if (hasAnyHeadings) {
+          const withoutBrokenCheck = trimmed.replace(/^[-*]\s+\[[ xX]\]\s+/, "- ");
+          if (/^[-*•]\s+/.test(withoutBrokenCheck)) {
+            return `  - ${withoutBrokenCheck.replace(/^[-*•]\s+/, "")}`;
+          }
+          return line;
+        }
+
         if (/^\s*[-*]\s+\[[ xX]\]\s*/.test(line)) return line;
         const indentMatch = /^(\s*)/.exec(line);
         const indent = indentMatch ? indentMatch[1] : "";

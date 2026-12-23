@@ -96,28 +96,60 @@ function closeSidebar() {
   }
 }
 
-function applyTheme(theme) {
-  const isLight = theme === "light";
-  if (isLight) {
-    document.documentElement.setAttribute("data-theme", "light");
-  } else {
-    document.documentElement.removeAttribute("data-theme");
-  }
-  const meta = document.getElementById("themeColorMeta");
-  if (meta) meta.setAttribute("content", isLight ? "#f4f6f9" : "#0f1115");
+const UI_SVG_PATHS = {
+  games: '<line x1="6" y1="11" x2="10" y2="11"/><line x1="8" y1="9" x2="8" y2="13"/><line x1="15" y1="12" x2="15.01" y2="12"/><line x1="18" y1="10" x2="18.01" y2="10"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59l-.63 5.69A3 3 0 0 0 5.05 18a3 3 0 0 0 2.4-.9l1.4-1.6A2 2 0 0 1 10.35 15h3.3a2 2 0 0 1 1.5.5l1.4 1.6a3 3 0 0 0 2.4.9 3 3 0 0 0 2.978-3.72l-.63-5.69A4 4 0 0 0 17.32 5Z"/>',
+  movies: '<rect x="3" y="4" width="18" height="16" rx="2"/><line x1="7" y1="4" x2="7" y2="20"/><line x1="17" y1="4" x2="17" y2="20"/><line x1="3" y1="12" x2="21" y2="12"/>',
+  music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+  notes: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/>',
+  star: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
+  layers: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
+  plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
+  edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z"/>',
+  arrowRight: '<line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/>'
+};
+
+function svgIcon(name, size = 16, extraClass = "") {
+  const path = UI_SVG_PATHS[name] || UI_SVG_PATHS.games;
+  const cls = extraClass ? ` class="${extraClass}"` : "";
+  return `<svg${cls} width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
 }
 
-function toggleTheme() {
-  const next = settings.theme === "light" ? "dark" : "light";
+function applyTheme(theme) {
+  const normalized = theme === "light" ? "light" : theme === "onyx" ? "onyx" : "dark";
+  if (normalized === "dark") {
+    document.documentElement.removeAttribute("data-theme");
+  } else {
+    document.documentElement.setAttribute("data-theme", normalized);
+  }
+  const meta = document.getElementById("themeColorMeta");
+  const color = normalized === "light" ? "#f4f6f9" : normalized === "onyx" ? "#000000" : "#0f1115";
+  if (meta) meta.setAttribute("content", color);
+}
+
+function setTheme(theme) {
+  const next = theme === "light" ? "light" : theme === "onyx" ? "onyx" : "dark";
   settings.theme = next;
   applyTheme(next);
   saveSettings(settings);
   updateThemeLabels();
 }
 
+function toggleTheme() {
+  const order = ["dark", "onyx", "light"];
+  const idx = order.indexOf(settings.theme || "dark");
+  setTheme(order[(idx + 1) % order.length]);
+}
+
 function updateThemeLabels() {
-  const label = settings.theme === "light" ? "Тёмная тема" : "Светлая тема";
-  if (dom.sidebarThemeBtn) dom.sidebarThemeBtn.textContent = label;
+  const active = settings.theme === "light" ? "light" : settings.theme === "onyx" ? "onyx" : "dark";
+  const switcher = document.getElementById("themeSwitcher");
+  if (switcher) {
+    switcher.querySelectorAll("[data-theme-value]").forEach((btn) => {
+      const isMatch = btn.dataset.themeValue === active;
+      btn.classList.toggle("active", isMatch);
+      btn.setAttribute("aria-pressed", String(isMatch));
+    });
+  }
 }
 
 function getActiveModalBackdrop() {
@@ -241,7 +273,7 @@ function createPinButton(item, isCard, targetSection) {
   const btn = document.createElement("button");
   btn.type = "button";
   btn.className = `${isCard ? "card-pin-btn" : "table-pin-btn"}${isPinned ? " active" : ""}`;
-  btn.textContent = "★";
+  btn.innerHTML = svgIcon("star", isCard ? 13 : 13);
   btn.title = isPinned ? "Открепить" : "Закрепить в начале списка";
   btn.setAttribute("aria-label", isPinned ? `Открепить ${item.title || "заметку"}` : `Закрепить ${item.title || "заметку"}`);
   btn.setAttribute("aria-pressed", String(isPinned));
@@ -821,13 +853,13 @@ function createStatsBarRow(label, widthPct, valueText, fillClass) {
 // Обложки и уведомления
 // ==========================================
 
-function createSafeCoverImg(src, title, extraClass = "") {
+function createSafeCoverImg(src, title, extraClass = "", sectionHint = "") {
   const img = document.createElement("img");
   if (extraClass) img.className = extraClass;
   img.alt = `Обложка ${title}`;
   img.loading = "lazy";
 
-  const fallback = makeFallbackSvg(title);
+  const fallback = makeFallbackSvg(title, sectionHint || (typeof currentSection === "string" ? currentSection : "games"));
   img.src = src && (isAllowedCoverSrc(src) || src.startsWith("blob:")) ? src : fallback;
 
   img.addEventListener("error", () => {
@@ -839,13 +871,22 @@ function createSafeCoverImg(src, title, extraClass = "") {
   return img;
 }
 
-function makeFallbackSvg(title) {
-  const shortTitle = title.length > 26 ? `${title.slice(0, 24)}…` : title;
+function makeFallbackSvg(title, section = "games") {
+  const isLight = document.documentElement.getAttribute("data-theme") === "light";
+  const isOnyx = document.documentElement.getAttribute("data-theme") === "onyx";
+  const bg = isLight ? "#e9edf3" : isOnyx ? "#090a0d" : "#12141a";
+  const stroke = isLight ? "#cbd5e1" : "#242938";
+  const fg = isLight ? "#475569" : "#8b92a2";
+  const iconFg = isLight ? "#64748b" : "#5e677a";
+  const safeTitle = String(title || "Без названия");
+  const shortTitle = safeTitle.length > 26 ? `${safeTitle.slice(0, 24)}…` : safeTitle;
+  const iconMarkup = UI_SVG_PATHS[section] || UI_SVG_PATHS.games;
   const svg = `
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180">
-      <rect width="320" height="180" fill="#12141a"/>
-      <rect x="12" y="12" width="296" height="156" rx="8" fill="none" stroke="#2a2f3d" stroke-width="1.5"/>
-      <text x="160" y="96" text-anchor="middle" fill="#8b92a2" font-family="sans-serif" font-size="14" font-weight="600">${escapeHtml(shortTitle)}</text>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200">
+      <rect width="320" height="200" fill="${bg}"/>
+      <rect x="12" y="12" width="296" height="176" rx="10" fill="none" stroke="${stroke}" stroke-width="1.2"/>
+      <g transform="translate(144, 60) scale(1.33)" fill="none" stroke="${iconFg}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${iconMarkup}</g>
+      <text x="160" y="128" text-anchor="middle" fill="${fg}" font-family="Inter, sans-serif" font-size="13.5" font-weight="600">${escapeHtml(shortTitle)}</text>
     </svg>
   `;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;

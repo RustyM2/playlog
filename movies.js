@@ -49,9 +49,23 @@ function buildMovieCardElement(movie) {
 
   const coverWrap = document.createElement("div");
   coverWrap.className = "card-cover-wrap";
-  coverWrap.appendChild(createSafeCoverImg(resolveCoverDisplaySrc(movie), movie.title));
+  coverWrap.appendChild(createSafeCoverImg(resolveCoverDisplaySrc(movie), movie.title, "", "movies"));
   coverWrap.appendChild(createStatusSelect(movie, true, true));
   coverWrap.appendChild(createPinButton(movie, true, true));
+
+  const hoverOverlay = document.createElement("div");
+  hoverOverlay.className = "poster-hover-overlay";
+  const hoverTitle = document.createElement("div");
+  hoverTitle.className = "poster-hover-title";
+  hoverTitle.textContent = movie.title;
+  hoverOverlay.appendChild(hoverTitle);
+  if (Number(movie.rating) > 0) {
+    const hoverRating = document.createElement("div");
+    hoverRating.className = "poster-hover-rating";
+    hoverRating.textContent = `${formatRating(movie.rating)} / 10`;
+    hoverOverlay.appendChild(hoverRating);
+  }
+  coverWrap.appendChild(hoverOverlay);
 
   const body = document.createElement("div");
   body.className = "card-body";

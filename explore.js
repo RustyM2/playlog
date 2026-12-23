@@ -32,7 +32,7 @@ function panel(title) {
 
 function entryButton({section,item}, click) {
   const button = action("", click || (() => showRecord(section,item)), "entryLink");
-  if (section !== "notes") button.append(createSafeCoverImg(resolveCoverDisplaySrc(item), item.title));
+  if (section !== "notes") button.append(createSafeCoverImg(resolveCoverDisplaySrc(item), item.title, "", section));
   const name = element("span",item.title || "Без названия");
   const status = (section === "movies" ? MOVIE_STATUS_META : STATUS_META)[item.status]?.label;
   name.append(element("small", [sectionNames[section],item.category,item.releaseYear,item.platform,
@@ -75,7 +75,128 @@ function searchEverywhere(query = "", insert = false) {
   field.focus();
 }
 
-function showRecord(section,item) {
+function getAllFranchiseNames() {
+  const names = new Set();
+  allEntries().forEach(({ item }) => {
+    const val = String(item.universe || "").trim();
+    if (val) names.add(val);
+  });
+  return Array.from(names).sort((a, b) => a.localeCompare(b, "ru"));
+}
+
+function getFranchiseStats(name) {
+  const entries = allEntries().filter(({ item }) => String(item.universe || "").trim() === name);
+  const trackable = entries.filter(({ section, item }) => section !== "notes" && section !== "music" && !isSessionGame(item));
+  const completed = trackable.filter(({ item }) => item.status === "completed").length;
+  const rated = entries.filter(({ item }) => Number(item.rating) > 0);
+  const avg = rated.length ? Math.round((rated.reduce((s, e) => s + Number(e.rating), 0) / rated.length) * 10) / 10 : 0;
+  const gamesCount = entries.filter((e) => e.section === "games").length;
+  const moviesCount = entries.filter((e) => e.section === "movies").length;
+  const musicCount = entries.filter((e) => e.section === "music").length;
+  const covers = entries
+    .filter((e) => e.section !== "notes")
+    .map((e) => ({ src: resolveCoverDisplaySrc(e.item), title: e.item.title, section: e.section }))
+    .slice(0, 3);
+  return { entries, trackable, completed, avg, gamesCount, moviesCount, musicCount, covers };
+}
+
+function formatFranchiseCounts(stats) {
+  const parts = [];
+  if (stats.gamesCount) parts.push(`${stats.gamesCount} игр.`);
+  if (stats.moviesCount) parts.push(`${stats.moviesCount} кино`);
+  if (stats.musicCount) parts.push(`${stats.musicCount} муз.`);
+  return parts.join(" · ") || `${stats.entries.length} зап.`;
+}
+
+function showUniverse(name) {
+  const cleanName = String(name || "").trim();
+  if (!cleanName) return;
+  const box = panel(`Франшиза · ${cleanName}`);
+  const stats = getFranchiseStats(cleanName);
+
+  const hero = element("div", "", "franchise-hero");
+  const statRow = element("div", "", "franchise-hero-stats");
+  const summaryParts = [formatFranchiseCounts(stats)];
+  if (stats.avg > 0) summaryParts.push(`Средняя: ${formatRating(stats.avg)} / 10`);
+  if (stats.trackable.length > 0) summaryParts.push(`Завершено: ${stats.completed} из ${stats.trackable.length}`);
+  statRow.textContent = summaryParts.join(" • ");
+  hero.append(statRow);
+
+  if (stats.trackable.length > 0) {
+    const pct = Math.round((stats.completed / stats.trackable.length) * 100);
+    const track = element("div", "", "franchise-progress-track");
+    const fill = element("div", "", "franchise-progress-fill");
+    fill.style.width = `${pct}%`;
+    track.append(fill);
+    hero.append(track);
+  }
+
+  const actions = element("div", "", "record-actions");
+  actions.append(
+    action("+ Добавить сюда", () => {
+      byId("explore").close();
+      const targetSec = currentSection === "notes" ? "games" : currentSection;
+      if (targetSec !== currentSection) setCurrentSection(targetSec);
+      openActiveAddModal(null);
+      const map = { games: "gameUniverse", movies: "movieUniverse", music: "musicUniverse" };
+      const input = byId(map[targetSec]);
+      if (input) {
+        input.value = cleanName;
+        renderUniverseChips(targetSec === "games" ? "game" : targetSec === "movies" ? "movie" : "music");
+      }
+    }, "btn btn-primary"),
+    action("Переименовать", async () => {
+      const nextName = window.prompt("Новое название франшизы:", cleanName);
+      if (nextName === null) return;
+      const trimmed = nextName.trim();
+      if (!trimmed || trimmed === cleanName) return;
+      await renameFranchiseEverywhere(cleanName, trimmed);
+      showToast(`Франшиза переименована: ${trimmed}`);
+      showUniverse(trimmed);
+    }, "btn btn-secondary")
+  );
+  hero.append(actions);
+  box.append(hero);
+
+  group(box, "Игры", stats.entries.filter((e) => e.section === "games"));
+  group(box, "Фильмы и сериалы", stats.entries.filter((e) => e.section === "movies"));
+  group(box, "Музыка", stats.entries.filter((e) => e.section === "music"));
+
+  const linkedNotes = allEntries().filter(
+    (e) => e.section === "notes" && (
+      String(e.item.universe || "").trim() === cleanName ||
+      stats.entries.some((se) => se.item.title && e.item.text?.includes(`[[${se.item.title}]]`))
+    )
+  );
+  group(box, "Связанные заметки", linkedNotes);
+
+  if (!stats.entries.length) {
+    box.append(element("small", "В этой франшизе пока нет записей."));
+  }
+}
+
+async function renameFranchiseEverywhere(oldName, newName) {
+  const stamp = nowIso();
+  const patchList = async (section, list) => {
+    let changed = false;
+    for (let i = 0; i < list.length; i++) {
+      if (!list[i].deletedAt && String(list[i].universe || "").trim() === oldName) {
+        list[i] = { ...list[i], universe: newName, updatedAt: stamp };
+        changed = true;
+      }
+    }
+    if (changed) await persistAllItems(section, list);
+  };
+  await patchList("games", games);
+  await patchList("movies", movies);
+  await patchList("music", music);
+  if (typeof currentUniverse === "string" && currentUniverse === oldName) {
+    currentUniverse = newName;
+  }
+  renderAll();
+}
+
+function showRecord(section, item) {
   if (section === "notes") {
     byId("explore").close();
     setCurrentSection("notes");
@@ -83,82 +204,213 @@ function showRecord(section,item) {
     return;
   }
   const box = panel(item.title);
-  const head = element("div","","recordHead");
-  const info = element("div");
-  const status = (section === "movies" ? MOVIE_STATUS_META : STATUS_META)[item.status]?.label;
-  info.append(element("small",[item.category || sectionNames[section], item.releaseYear, item.era, item.platform].filter(Boolean).join(" · ")),
-    element("h3",[isSessionGame(item) ? "Сессионная" : status,item.rating && item.rating+"/10",item.hours && item.hours+"\u00a0ч",item.platinum && "Платина"].filter(Boolean).join(" · ")),
-    element("p",item.genre || ""));
-  info.append(action("Изменить",() => {
-    byId("explore").close();
-    ({games:openGameModal,movies:openMovieModal,music:openMusicModal})[section](item.id);
-  },"btn btn-primary"));
-  if (isSafeExternalUrl(item.link || "")) info.append(action("Открыть ↗",()=>window.open(item.link,"_blank","noopener")));
-  head.append(createSafeCoverImg(resolveCoverDisplaySrc(item),item.title),info);
-  box.append(head);
-  if (item.review) box.append(element("p",item.review,"recordReview"));
-  if (item.mediaType === "series") {
-    box.append(element("h3",formatSeriesProgress(item)));
-    item.seasons?.forEach((s,i)=>box.append(element("div",(s.done?"✓ ":"○ ")+"Сезон "+(i+1)+(s.rating?" · "+s.rating+"/10":""))));
+  const coverSrc = resolveCoverDisplaySrc(item);
+
+  const hero = element("div", "", "record-hero");
+  if (coverSrc) {
+    const bg = element("div", "", "record-hero-bg");
+    bg.style.backgroundImage = `url("${coverSrc.replace(/"/g, '\\"')}")`;
+    hero.append(bg);
   }
-  const all = allEntries();
-  if (item.universe) box.append(action("Вселенная · "+item.universe,()=>searchEverywhere(item.universe)));
-  if (item.universe) group(box,item.universe,all.filter(e=>e.item.universe===item.universe && e.item!==item));
-  group(box,"Связанные заметки",all.filter(e=>e.item.text?.includes("[["+item.title+"]]")));
-  box.append(action("+ Заметка",async ()=>{
+  const inner = element("div", "", "record-hero-inner");
+  const coverClass = section === "movies" ? "record-hero-cover is-poster" : section === "music" ? "record-hero-cover is-square" : "record-hero-cover";
+  inner.append(createSafeCoverImg(coverSrc, item.title, coverClass, section));
+
+  const info = element("div", "", "record-hero-info");
+  const status = (section === "movies" ? MOVIE_STATUS_META : STATUS_META)[item.status]?.label;
+  const badges = element("div", "", "record-badges");
+  const pushBadge = (text, cls = "") => {
+    if (!text) return;
+    badges.append(element("span", text, `record-badge${cls ? ` ${cls}` : ""}`));
+  };
+  pushBadge(isSessionGame(item) ? "Сессионная" : status, "is-accent");
+  pushBadge(item.category || sectionNames[section]);
+  if (item.releaseYear) pushBadge(String(item.releaseYear));
+  if (item.era) pushBadge(item.era);
+  if (item.platform) pushBadge(item.platform);
+  if (item.hours) pushBadge(`${item.hours} ч`);
+  if (item.platinum) pushBadge("100% / Платина", "is-gold");
+  info.append(badges);
+
+  if (Number(item.rating) > 0) {
+    const ratingWrap = element("div");
+    ratingWrap.style.pointerEvents = "none";
+    const stars = createRatingControl({ value: item.rating, showBadge: true });
+    ratingWrap.append(stars.element);
+    info.append(ratingWrap);
+  }
+
+  if (item.genre) {
+    info.append(element("small", item.genre));
+  }
+
+  const actions = element("div", "", "record-actions");
+  actions.append(action("Изменить", () => {
+    byId("explore").close();
+    ({ games: openGameModal, movies: openMovieModal, music: openMusicModal })[section](item.id);
+  }, "btn btn-primary"));
+  if (isSafeExternalUrl(item.link || "")) {
+    actions.append(action("Открыть ↗", () => window.open(item.link, "_blank", "noopener")));
+  }
+  actions.append(action("+ Заметка", async () => {
     byId("explore").close();
     setCurrentSection("notes");
     await createNewNoteAndEdit();
-    insertNoteText("[["+item.title+"]]\n");
+    insertNoteText(`[[${item.title}]]\n`);
   }));
+  info.append(actions);
+
+  inner.append(info);
+  hero.append(inner);
+  box.append(hero);
+
+  if (item.review) box.append(element("p", item.review, "recordReview"));
+
+  if (item.mediaType === "series") {
+    box.append(element("h3", formatSeriesProgress(item)));
+    item.seasons?.forEach((s, i) => box.append(element("div", `${s.done ? "✓" : "○"} Сезон ${i + 1}${s.rating ? ` · ${s.rating}/10` : ""}`)));
+  }
+
+  const all = allEntries();
+  if (item.universe) {
+    const fStats = getFranchiseStats(item.universe);
+    const fCard = element("div", "", "franchise-inline-card");
+    const fLeft = element("div");
+    fLeft.append(
+      element("small", "Франшиза"),
+      element("strong", item.universe),
+      element("small", formatFranchiseCounts(fStats))
+    );
+    fCard.append(fLeft, action("Открыть все →", () => showUniverse(item.universe), "btn btn-secondary btn-compact"));
+    box.append(fCard);
+    const siblings = fStats.entries.filter((e) => e.item !== item);
+    if (siblings.length) {
+      siblings.slice(0, 4).forEach((e) => box.append(entryButton(e)));
+    }
+  }
+
+  group(box, "Связанные заметки", all.filter((e) => e.item.text?.includes(`[[${item.title}]]`)));
 }
 
 function overview() {
   closeSidebar();
   const box = panel("Обзор");
-  const all = allEntries().sort((a,b)=>toTimestampMs(b.item.updatedAt)-toTimestampMs(a.item.updatedAt));
-  const tiles = element("div","","overviewTiles");
+  const all = allEntries().sort((a, b) => toTimestampMs(b.item.updatedAt) - toTimestampMs(a.item.updatedAt));
+  const tiles = element("div", "", "overviewTiles");
   for (const key of libraryKeys) {
-    const count = all.filter(e=>e.section===key).length;
-    const tile = action(sectionNames[key],()=>{ byId("explore").close(); setCurrentSection(key); },"entryLink");
-    tile.prepend(element("strong",count));
+    const count = all.filter((e) => e.section === key).length;
+    const tile = action(sectionNames[key], () => { byId("explore").close(); setCurrentSection(key); }, "entryLink");
+    tile.prepend(element("strong", count));
     tiles.append(tile);
   }
   box.append(tiles);
-  const finished = all.filter(e=>e.item.status==="completed").length;
-  const awards = [1,10,25,50,100,250,500,1000].filter(n=>n<=finished);
-  box.append(element("small",awards.length ? "🏆 Завершено "+finished+" · Взята отметка "+awards.at(-1) : "Первое достижение откроется после прохождения или просмотра"));
-  const map = element("div","","activityMap");
+
+  const finished = all.filter((e) => e.item.status === "completed").length;
+  const awards = [1, 10, 25, 50, 100, 250, 500, 1000].filter((n) => n <= finished);
+  box.append(element("small", awards.length ? `Завершено ${finished} · отметка ${awards.at(-1)}` : "Первая отметка откроется после прохождения или просмотра"));
+
+  const map = element("div", "", "activityMap");
   const days = new Map();
-  for (const {item} of all) {
+  for (const { item } of all) {
     const key = getLocalIsoDate(new Date(item.updatedAt));
-    days.set(key,(days.get(key)||0)+1);
+    days.set(key, (days.get(key) || 0) + 1);
   }
-  for (let i=83;i>=0;i--) {
+  for (let i = 83; i >= 0; i--) {
     const date = new Date();
-    date.setDate(date.getDate()-i);
+    date.setDate(date.getDate() - i);
     const day = getLocalIsoDate(date);
     const cell = element("span");
-    const count = days.get(day)||0;
-    cell.title = formatDateRu(day)+" · "+count;
-    if (count) cell.style.background = "rgba(129,112,245,"+Math.min(1,.32+count*.15)+")";
+    const count = days.get(day) || 0;
+    cell.title = `${formatDateRu(day)} · ${count}`;
+    if (count) {
+      const alpha = Math.min(1, 0.28 + count * 0.16);
+      cell.style.background = `rgba(111, 124, 240, ${alpha})`;
+      cell.style.borderColor = "transparent";
+    }
     map.append(cell);
   }
-  box.append(element("h3","Последние изменения · 12 недель"),map,element("small","Каждая запись учитывается по дню последней правки."));
-  group(box,"Пора открыть капсулу",all.filter(e=>e.item.remindAt && Date.parse(e.item.remindAt)<=Date.now()));
-  group(box,"Сейчас в процессе",all.filter(e=>!isSessionGame(e.item) && ["watching","playing"].includes(e.item.status)));
-  group(box,"Жду выхода",all.filter(e=>e.item.status==="waiting"));
-  group(box,"Недавно изменено",all.slice(0,6));
-  const worlds = new Set(all.map(e=>e.item.universe).filter(Boolean));
-  if (worlds.size) box.append(element("h3","Вселенные"));
-  worlds.forEach(name=>box.append(action(name,()=>searchEverywhere(name))));
+
+  const legend = element("div", "", "activity-legend");
+  legend.append(element("span", "Меньше"));
+  const swatches = element("div", "", "activity-legend-swatches");
+  [0, 0.3, 0.52, 0.76, 1].forEach((a) => {
+    const sw = element("span");
+    sw.style.background = a === 0 ? "var(--surface-hover)" : `rgba(111, 124, 240, ${a})`;
+    if (a > 0) sw.style.borderColor = "transparent";
+    swatches.append(sw);
+  });
+  legend.append(swatches, element("span", "Больше"));
+
+  box.append(element("h3", "Последние изменения · 12 недель"), map, legend);
+
+  const worlds = getAllFranchiseNames();
+  if (worlds.length) {
+    box.append(element("h3", "Франшизы"));
+    const grid = element("div", "", "franchise-grid");
+    worlds.forEach((name) => {
+      const stats = getFranchiseStats(name);
+      const card = element("button", "", "franchise-card");
+      card.type = "button";
+      card.onclick = () => showUniverse(name);
+
+      if (stats.covers.length) {
+        const collage = element("div", "", `franchise-collage count-${Math.min(3, stats.covers.length)}`);
+        stats.covers.forEach((c) => collage.append(createSafeCoverImg(c.src, c.title, "", c.section)));
+        card.append(collage);
+      }
+
+      card.append(element("span", name, "franchise-card-title"));
+      const metaParts = [formatFranchiseCounts(stats)];
+      if (stats.avg > 0) metaParts.push(`${formatRating(stats.avg)}/10`);
+      card.append(element("span", metaParts.join(" · "), "franchise-card-meta"));
+
+      if (stats.trackable.length > 0) {
+        const track = element("div", "", "franchise-progress-track");
+        const fill = element("div", "", "franchise-progress-fill");
+        fill.style.width = `${Math.round((stats.completed / stats.trackable.length) * 100)}%`;
+        track.append(fill);
+        card.append(track);
+      }
+      grid.append(card);
+    });
+    box.append(grid);
+  }
+
+  group(box, "Пора открыть капсулу", all.filter((e) => e.item.remindAt && Date.parse(e.item.remindAt) <= Date.now()));
+  group(box, "Сейчас в процессе", all.filter((e) => !isSessionGame(e.item) && ["watching", "playing"].includes(e.item.status)));
+  group(box, "Жду выхода", all.filter((e) => e.item.status === "waiting"));
+  group(box, "Недавно изменено", all.slice(0, 6));
 }
 
-function fillWorld(type,item) {
-  byId(type+"Universe").value = item?.universe || "";
-  const worlds = new Set(allEntries().map(e=>e.item.universe).filter(Boolean));
-  byId("worldNames").replaceChildren(...Array.from(worlds,name=>new Option(name,name)));
-  byId(type+"Suggestion")?.remove();
+function renderUniverseChips(type) {
+  const input = byId(`${type}Universe`);
+  const box = byId(`${type}UniverseChips`);
+  if (!input || !box) return;
+  box.replaceChildren();
+  const worlds = getAllFranchiseNames();
+  if (!worlds.length) return;
+  const currentVal = input.value.trim();
+  worlds.slice(0, 12).forEach((name) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `genre-chip-btn${currentVal === name ? " active" : ""}`;
+    btn.textContent = name;
+    btn.onclick = () => {
+      input.value = currentVal === name ? "" : name;
+      renderUniverseChips(type);
+    };
+    box.append(btn);
+  });
+}
+
+function fillWorld(type, item) {
+  const input = byId(`${type}Universe`);
+  input.value = item?.universe || "";
+  const worlds = getAllFranchiseNames();
+  byId("worldNames").replaceChildren(...worlds.map((name) => new Option(name, name)));
+  renderUniverseChips(type);
+  input.oninput = () => renderUniverseChips(type);
+  byId(`${type}Suggestion`)?.remove();
 }
 
 function readSeasons() {
@@ -313,25 +565,29 @@ function initExplore() {
         ({games:updateGameField,movies:updateMovieField,music:updateMusicField})[section](item.id,{pinned:!item.pinned});
       }));
   });
-  const nav = byId("overviewBtn");
-  const compact = action("Компактные карточки",()=>{
-    settings.compact = !settings.compact;
-    saveSettings(settings);
-    apply();
-  },"sidebar-action-btn");
-  const posters = action("Постеры в кино",()=>{
-    settings.posters = !settings.posters;
-    saveSettings(settings);
-    apply();
-  },"sidebar-action-btn");
-  function apply(){
-    document.body.classList.toggle("compact",!!settings.compact);
-    document.body.classList.toggle("posters",!!settings.posters);
-    compact.textContent = (settings.compact?"✓ ":"")+"Компактные карточки";
-    posters.textContent = (settings.posters?"✓ ":"")+"Постеры в кино";
+  const compactBtn = byId("compactToggleBtn");
+  const postersBtn = byId("postersToggleBtn");
+  function applyViewToggles() {
+    document.body.classList.toggle("compact", Boolean(settings.compact));
+    document.body.classList.toggle("posters", Boolean(settings.posters));
+    if (compactBtn) compactBtn.setAttribute("aria-checked", String(Boolean(settings.compact)));
+    if (postersBtn) postersBtn.setAttribute("aria-checked", String(Boolean(settings.posters)));
   }
-  nav.parentElement.append(compact,posters);
-  apply();
+  if (compactBtn) {
+    compactBtn.onclick = () => {
+      settings.compact = !settings.compact;
+      saveSettings(settings);
+      applyViewToggles();
+    };
+  }
+  if (postersBtn) {
+    postersBtn.onclick = () => {
+      settings.posters = !settings.posters;
+      saveSettings(settings);
+      applyViewToggles();
+    };
+  }
+  applyViewToggles();
 }
 
 function cleanPictures(list) {

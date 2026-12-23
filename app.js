@@ -12,6 +12,7 @@ let currentFilter = "all";
 let currentPlatform = "all";
 let currentMovieYear = "all";
 let currentGenre = "all";
+let currentUniverse = "all";
 let currentExtraFilter = "all";
 let currentSearch = "";
 let currentSort = settings.lastSort || "newest";
@@ -134,7 +135,7 @@ function cacheElements() {
   dom.topbarBackupDot = document.getElementById("topbarBackupDot");
   dom.sidebarBackupDot = document.getElementById("sidebarBackupDot");
   dom.sidebarTrashCount = document.getElementById("sidebarTrashCount");
-  dom.sidebarThemeBtn = document.getElementById("sidebarThemeBtn");
+  dom.themeSwitcher = document.getElementById("themeSwitcher");
   dom.sidebarSyncBtn = document.getElementById("sidebarSyncBtn");
   dom.sidebarSyncDot = document.getElementById("sidebarSyncDot");
   dom.sidebarSyncLabel = document.getElementById("sidebarSyncLabel");
@@ -200,6 +201,7 @@ function cacheElements() {
   dom.platformFilterSelect = document.getElementById("platformFilterSelect");
   dom.movieYearFilterSelect = document.getElementById("movieYearFilterSelect");
   dom.genreFilterSelect = document.getElementById("genreFilterSelect");
+  dom.universeFilterSelect = document.getElementById("universeFilterSelect");
   dom.extraFilterSelect = document.getElementById("extraFilterSelect");
   dom.sortSelect = document.getElementById("sortSelect");
   dom.randomItemBtn = document.getElementById("randomItemBtn");
@@ -385,10 +387,13 @@ function bindEvents() {
     });
   });
 
-  document.getElementById("sidebarBulkBtn").addEventListener("click", () => {
-    closeSidebar();
-    openBulkAddModal();
-  });
+  const bulkBtn = document.getElementById("sidebarBulkBtn");
+  if (bulkBtn) {
+    bulkBtn.addEventListener("click", () => {
+      closeSidebar();
+      openBulkAddModal();
+    });
+  }
   document.getElementById("sidebarStatsBtn").addEventListener("click", () => {
     closeSidebar();
     openStatsModal();
@@ -401,10 +406,13 @@ function bindEvents() {
     closeSidebar();
     openTrashModal();
   });
-  dom.sidebarThemeBtn.addEventListener("click", () => {
-    toggleTheme();
-    closeSidebar();
-  });
+  if (dom.themeSwitcher) {
+    dom.themeSwitcher.querySelectorAll("[data-theme-value]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        setTheme(btn.dataset.themeValue);
+      });
+    });
+  }
   dom.sidebarSyncBtn.addEventListener("click", () => {
     closeSidebar();
     openSyncModal();
@@ -626,6 +634,12 @@ function bindEvents() {
     currentGenre = e.target.value;
     renderItems();
   });
+  if (dom.universeFilterSelect) {
+    dom.universeFilterSelect.addEventListener("change", (e) => {
+      currentUniverse = e.target.value;
+      renderItems();
+    });
+  }
   dom.extraFilterSelect.addEventListener("change", (e) => {
     currentExtraFilter = e.target.value;
     renderItems();
@@ -883,6 +897,7 @@ function setCurrentSection(section) {
   currentPlatform = "all";
   currentMovieYear = "all";
   currentGenre = "all";
+  currentUniverse = "all";
   currentExtraFilter = "all";
   currentSearch = "";
   dom.searchInput.value = "";
@@ -1146,6 +1161,20 @@ function renderDynamicFilterOptions() {
   if (currentGenre !== "all" && !genres.has(currentGenre)) currentGenre = "all";
   fillSelectOptions(dom.genreFilterSelect, currentSection === "notes" ? "Все теги" : "Все жанры", sortedGenres, currentGenre);
 
+  if (dom.universeFilterSelect) {
+    const universes = new Set();
+    if (currentSection !== "notes") {
+      modeItems.forEach((item) => {
+        const u = String(item.universe || "").trim();
+        if (u) universes.add(u);
+      });
+    }
+    const sortedUniverses = Array.from(universes).sort((a, b) => a.localeCompare(b, "ru"));
+    if (currentUniverse !== "all" && !universes.has(currentUniverse)) currentUniverse = "all";
+    fillSelectOptions(dom.universeFilterSelect, "Все франшизы", sortedUniverses, currentUniverse);
+    dom.universeFilterSelect.hidden = sortedUniverses.length === 0;
+  }
+
   const allNoteTags = new Set(POPULAR_NOTE_TAGS);
   getActiveNotes().forEach((n) => parseGenres(n.tag).forEach((t) => allNoteTags.add(t)));
   dom.noteTagSuggestions.innerHTML = "";
@@ -1206,6 +1235,7 @@ function hasAnyActiveFilter() {
     (currentSection === "games" && currentPlatform !== "all") ||
     (currentSection === "movies" && currentMovieYear !== "all") ||
     currentGenre !== "all" ||
+    (currentSection !== "notes" && currentUniverse !== "all") ||
     (currentSection !== "notes" && currentExtraFilter !== "all") ||
     currentSearch !== ""
   );
@@ -1220,12 +1250,14 @@ function resetAllFilters() {
   currentPlatform = "all";
   currentMovieYear = "all";
   currentGenre = "all";
+  currentUniverse = "all";
   currentExtraFilter = "all";
   currentSearch = "";
   dom.searchInput.value = "";
   dom.platformFilterSelect.value = "all";
   dom.movieYearFilterSelect.value = "all";
   dom.genreFilterSelect.value = "all";
+  if (dom.universeFilterSelect) dom.universeFilterSelect.value = "all";
   dom.extraFilterSelect.value = "all";
   renderTabs();
   renderItems();
@@ -1240,6 +1272,7 @@ function getFilteredItems() {
     .filter((item) => isMovies || isMusic || isNotes || currentPlatform === "all" || (item.platform || "").trim() === currentPlatform)
     .filter((item) => !isMovies || currentMovieYear === "all" || String(item.releaseYear || "") === currentMovieYear)
     .filter((item) => currentGenre === "all" || parseGenres(isNotes ? item.tag : item.genre).includes(currentGenre))
+    .filter((item) => isNotes || currentUniverse === "all" || String(item.universe || "").trim() === currentUniverse)
     .filter((item) => {
       if (isNotes) return true;
       if (currentExtraFilter === "unrated") return !(item.rating > 0);
