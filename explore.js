@@ -32,7 +32,7 @@ function panel(title) {
 
 function entryButton({section,item}, click) {
   const button = action("", click || (() => showRecord(section,item)), "entryLink");
-  if (section !== "notes") button.append(createSafeCoverImg(resolveCoverDisplaySrc(item), item.title, "", section));
+  if (section !== "notes") button.append(createSafeCoverImg(resolveCoverDisplaySrc(item), item.title, "entry-thumb", section, item));
   const name = element("span",item.title || "Без названия");
   const status = (section === "movies" ? MOVIE_STATUS_META : section === "books" ? BOOK_STATUS_META : STATUS_META)[item.status]?.label;
   name.append(element("small", [sectionNames[section],item.author,item.category,item.releaseYear,item.platform,
@@ -96,7 +96,7 @@ function getFranchiseStats(name) {
   const booksCount = entries.filter((e) => e.section === "books").length;
   const covers = entries
     .filter((e) => e.section !== "notes")
-    .map((e) => ({ src: resolveCoverDisplaySrc(e.item), title: e.item.title, section: e.section }))
+    .map((e) => ({ src: resolveCoverDisplaySrc(e.item), title: e.item.title, section: e.section, item: e.item }))
     .slice(0, 3);
   return { entries, trackable, completed, avg, gamesCount, moviesCount, musicCount, booksCount, covers };
 }
@@ -217,8 +217,10 @@ function showRecord(section, item) {
     hero.append(bg);
   }
   const inner = element("div", "", "record-hero-inner");
-  const coverClass = (section === "movies" || section === "books") ? "record-hero-cover is-poster" : section === "music" ? "record-hero-cover is-square" : "record-hero-cover";
-  inner.append(createSafeCoverImg(coverSrc, item.title, coverClass, section));
+  const coverClass = (section === "movies" || section === "books") ? "record-hero-cover-wrap is-poster" : section === "music" ? "record-hero-cover-wrap is-square" : "record-hero-cover-wrap";
+  const coverWrap = element("div", "", coverClass);
+  coverWrap.append(createSafeCoverImg(coverSrc, item.title, "", section, item));
+  inner.append(coverWrap);
 
   const info = element("div", "", "record-hero-info");
   const status = (section === "movies" ? MOVIE_STATUS_META : section === "books" ? BOOK_STATUS_META : STATUS_META)[item.status]?.label;
@@ -364,7 +366,7 @@ function overview() {
 
       if (stats.covers.length) {
         const collage = element("div", "", `franchise-collage count-${Math.min(3, stats.covers.length)}`);
-        stats.covers.forEach((c) => collage.append(createSafeCoverImg(c.src, c.title, "", c.section)));
+        stats.covers.forEach((c) => collage.append(createSafeCoverImg(c.src, c.title, "", c.section, c.item)));
         card.append(collage);
       }
 

@@ -69,6 +69,7 @@ async function init() {
   updateBackupWarningDots();
   updateViewButtons();
   initRatingWidgets();
+  initAllCoverCropControls();
   bindEvents();
   updateSyncStatusUi();
 
@@ -1588,7 +1589,10 @@ function openRandomModal(avoidRepeat = false) {
   const wrap = document.createElement("div");
   wrap.className = "random-card";
 
-  const img = createSafeCoverImg(resolveCoverDisplaySrc(pick), pick.title, "random-cover");
+  const coverBox = document.createElement("div");
+  coverBox.className = "random-cover-wrap";
+  const img = createSafeCoverImg(resolveCoverDisplaySrc(pick), pick.title, "random-cover", currentSection, pick);
+  coverBox.appendChild(img);
   const title = document.createElement("h3");
   title.className = "random-title";
   title.textContent = pick.title;
@@ -1655,7 +1659,7 @@ function openRandomModal(avoidRepeat = false) {
   });
 
   actions.append(rerollBtn, editBtn);
-  wrap.append(img, title, meta, actions);
+  wrap.append(coverBox, title, meta, actions);
   dom.randomModalBody.appendChild(wrap);
   spinChoice(pool, pick);
 

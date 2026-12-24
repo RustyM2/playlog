@@ -53,7 +53,7 @@ function buildBookCardElement(book) {
 
   const coverWrap = document.createElement("div");
   coverWrap.className = "card-cover-wrap";
-  coverWrap.appendChild(createSafeCoverImg(resolveCoverDisplaySrc(book), book.title, "", "books"));
+  coverWrap.appendChild(createSafeCoverImg(resolveCoverDisplaySrc(book), book.title, "", "books", book));
   coverWrap.appendChild(createStatusSelect(book, true, "books"));
   coverWrap.appendChild(createPinButton(book, true, "books"));
 
@@ -163,7 +163,7 @@ function buildBookTableRow(book) {
   const tdTitle = document.createElement("td");
   const cellBox = document.createElement("div");
   cellBox.className = "table-game-cell";
-  cellBox.appendChild(createSafeCoverImg(resolveCoverDisplaySrc(book), book.title, "table-thumb", "books"));
+  cellBox.appendChild(createSafeCoverImg(resolveCoverDisplaySrc(book), book.title, "table-thumb", "books", book));
 
   const titleBox = document.createElement("div");
   titleBox.className = "table-game-title-box";
@@ -279,6 +279,7 @@ function openBookModal(id) {
   setModalBookRating(existing ? existing.rating : 0);
 
   updateImagePreview(dom.bookCoverPreviewImg, dom.bookCoverPlaceholder, existingCoverSrc);
+  setModalCoverFraming("books", existing?.coverPos, existing?.coverZoom);
   dom.bookCoverResults.innerHTML = "";
   dom.bookCoverResults.hidden = true;
   dom.bookCoverSearchLinks.innerHTML = "";
@@ -339,6 +340,7 @@ async function handleSaveBook(e) {
     ratingScale: 10,
     review: dom.bookReviewInput.value.trim(),
     cover: activeCover,
+    ...getModalCoverFraming("books"),
     pinned: existingBook ? Boolean(existingBook.pinned) : false,
     createdAt: existingBook ? (existingBook.createdAt || now) : now,
     updatedAt: now,

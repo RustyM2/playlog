@@ -487,6 +487,22 @@ function normalizeCoverValue(rawCover) {
   return "";
 }
 
+function normalizeCoverPos(rawPos) {
+  if (typeof rawPos !== "string") return "";
+  const m = rawPos.trim().match(/^(\d+(?:\.\d+)?)%\s+(\d+(?:\.\d+)?)%$/);
+  if (!m) return "";
+  const x = Math.max(0, Math.min(100, Math.round(Number(m[1]) * 10) / 10));
+  const y = Math.max(0, Math.min(100, Math.round(Number(m[2]) * 10) / 10));
+  if (Math.abs(x - 50) < 0.5 && Math.abs(y - 50) < 0.5) return "";
+  return `${x}% ${y}%`;
+}
+
+function normalizeCoverZoom(rawZoom) {
+  const num = Number(rawZoom);
+  if (!Number.isFinite(num) || num <= 1.01) return 1;
+  return Math.max(1, Math.min(2.5, Math.round(num * 20) / 20));
+}
+
 function normalizeGameRecord(item, forceLegacyScale = false) {
   if (item?.purged && item.deletedAt) return purgeRecord(item, item.deletedAt);
   const isLegacy = forceLegacyScale || item.ratingScale !== 10;
@@ -520,6 +536,8 @@ function normalizeGameRecord(item, forceLegacyScale = false) {
     id: String(item.id || generateId("game")),
     title: String(item.title || "").trim(),
     cover: normalizeCoverValue(item.cover),
+    coverPos: normalizeCoverPos(item.coverPos),
+    coverZoom: normalizeCoverZoom(item.coverZoom),
     gameType,
     status,
     platform: typeof item.platform === "string" ? item.platform.trim() : "",
@@ -561,6 +579,8 @@ function normalizeMovieRecord(item) {
     id: String(item.id || generateId("movie")),
     title: String(item.title || "").trim(),
     cover: normalizeCoverValue(item.cover),
+    coverPos: normalizeCoverPos(item.coverPos),
+    coverZoom: normalizeCoverZoom(item.coverZoom),
     mediaType,
     category: String(item.category || ""),
     seasons: mediaType === "series" ? cleanSeasons(item.seasons) : [],
@@ -595,6 +615,8 @@ function normalizeMusicRecord(item) {
     id: String(item.id || generateId("music")),
     title: String(item.title || "").trim(),
     cover: normalizeCoverValue(item.cover),
+    coverPos: normalizeCoverPos(item.coverPos),
+    coverZoom: normalizeCoverZoom(item.coverZoom),
     folderId: typeof item.folderId === "string" ? item.folderId.trim() : "",
     era: typeof item.era === "string" ? item.era.trim() : "",
     genre: typeof item.genre === "string" ? normalizeGenreString(item.genre) : "",
@@ -645,6 +667,8 @@ function normalizeBookRecord(item) {
     ratingScale: 10,
     review: typeof item.review === "string" ? item.review.trim() : "",
     cover: normalizeCoverValue(item.cover),
+    coverPos: normalizeCoverPos(item.coverPos),
+    coverZoom: normalizeCoverZoom(item.coverZoom),
     pinned: Boolean(item.pinned),
     createdAt,
     updatedAt,

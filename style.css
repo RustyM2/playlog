@@ -1710,6 +1710,22 @@ body[data-section="music"] .card-cover-wrap {
   align-items: center;
 }
 
+#movieModal .cover-editor,
+#bookModal .cover-editor {
+  grid-template-columns: 148px 1fr;
+}
+
+#musicModal .cover-editor {
+  grid-template-columns: 160px 1fr;
+}
+
+.cover-preview-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
 .cover-dropzone {
   aspect-ratio: 16 / 9;
   border-radius: 8px;
@@ -1721,6 +1737,84 @@ body[data-section="music"] .card-cover-wrap {
   justify-content: center;
   text-align: center;
   cursor: pointer;
+  user-select: none;
+}
+
+#movieModal .cover-dropzone,
+#bookModal .cover-dropzone {
+  aspect-ratio: 2 / 3;
+}
+
+#musicModal .cover-dropzone {
+  aspect-ratio: 1 / 1;
+}
+
+.cover-dropzone.has-image {
+  cursor: grab;
+  border-style: solid;
+  border-color: var(--border);
+  touch-action: none;
+}
+
+.cover-dropzone.is-dragging {
+  cursor: grabbing;
+  border-color: var(--accent-color);
+}
+
+.cover-frame-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cover-zoom-slider {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 4px;
+  accent-color: var(--accent-color);
+  cursor: pointer;
+}
+
+.cover-zoom-val {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  min-width: 30px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.cover-frame-reset {
+  padding: 2px 6px;
+  font-size: 0.68rem;
+  line-height: 1.3;
+}
+
+.record-hero-cover-wrap {
+  width: 168px;
+  max-height: 240px;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--media-bg);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.record-hero-cover-wrap.is-poster {
+  width: 132px;
+  aspect-ratio: 2 / 3;
+}
+
+.record-hero-cover-wrap.is-square {
+  width: 140px;
+  aspect-ratio: 1 / 1;
+}
+
+.record-hero-cover-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .cover-dropzone.drag-over {
@@ -1732,6 +1826,9 @@ body[data-section="music"] .card-cover-wrap {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  -webkit-user-drag: none;
+  user-select: none;
+  pointer-events: none;
 }
 
 .cover-placeholder {
@@ -1858,13 +1955,20 @@ body[data-section="music"] .card-cover-wrap {
   gap: 12px;
 }
 
-.random-cover {
+.random-cover-wrap {
   width: 100%;
   aspect-ratio: 16 / 9;
-  object-fit: cover;
   border-radius: 10px;
   border: 1px solid var(--border);
   background-color: var(--media-bg);
+  overflow: hidden;
+}
+
+.random-cover {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .random-title {
@@ -3730,7 +3834,10 @@ body.is-notes-section .workspace {
   .record-hero-inner { flex-direction: column; }
   .record-hero-cover,
   .record-hero-cover.is-poster,
-  .record-hero-cover.is-square { width: 100%; max-width: 220px; }
+  .record-hero-cover.is-square,
+  .record-hero-cover-wrap,
+  .record-hero-cover-wrap.is-poster,
+  .record-hero-cover-wrap.is-square { width: 100%; max-width: 220px; }
 }
 #notePictures { display:flex;gap:6px;overflow-x:auto;flex-shrink:0; }
 .wheelName { text-align:center;font-weight:600; }

@@ -49,7 +49,7 @@ function buildMovieCardElement(movie) {
 
   const coverWrap = document.createElement("div");
   coverWrap.className = "card-cover-wrap";
-  coverWrap.appendChild(createSafeCoverImg(resolveCoverDisplaySrc(movie), movie.title, "", "movies"));
+  coverWrap.appendChild(createSafeCoverImg(resolveCoverDisplaySrc(movie), movie.title, "", "movies", movie));
   coverWrap.appendChild(createStatusSelect(movie, true, true));
   coverWrap.appendChild(createPinButton(movie, true, true));
 
@@ -158,7 +158,7 @@ function buildMovieTableRow(movie) {
   const tdTitle = document.createElement("td");
   const cellBox = document.createElement("div");
   cellBox.className = "table-game-cell";
-  cellBox.appendChild(createSafeCoverImg(resolveCoverDisplaySrc(movie), movie.title, "table-thumb"));
+  cellBox.appendChild(createSafeCoverImg(resolveCoverDisplaySrc(movie), movie.title, "table-thumb", "movies", movie));
 
   const titleBox = document.createElement("div");
   titleBox.className = "table-game-title-box";
@@ -283,6 +283,7 @@ function openMovieModal(id) {
   dom.posterSearchStatus.textContent = "Нажми «Найти постер», вставь ссылку, перетащи файл или нажми Ctrl+V.";
 
   updateImagePreview(dom.posterPreviewImg, dom.posterPlaceholder, existingCoverSrc);
+  setModalCoverFraming("movies", existing?.coverPos, existing?.coverZoom);
   dom.deleteMovieBtn.hidden = !existing;
   openModalWithFocus(dom.movieModal, dom.movieTitleInput);
 }
@@ -325,6 +326,7 @@ async function handleSaveMovie(e) {
     id,
     title,
     cover: activeCover,
+    ...getModalCoverFraming("movies"),
     mediaType: modalMovieType,
     status: dom.movieStatusSelect.value,
     releaseYear,

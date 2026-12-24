@@ -24,6 +24,211 @@ function setupPasswordToggle(inputEl, btnEl) {
   });
 }
 
+const modalCoverFraming = {
+  games: { pos: "50% 50%", zoom: 1 },
+  movies: { pos: "50% 50%", zoom: 1 },
+  music: { pos: "50% 50%", zoom: 1 },
+  books: { pos: "50% 50%", zoom: 1 }
+};
+const coverCropControlRefs = new Map();
+
+function parseCoverPos(posStr) {
+  const m = String(posStr || "").trim().match(/^(\d+(?:\.\d+)?)%\s+(\d+(?:\.\d+)?)%$/);
+  if (!m) return { x: 50, y: 50 };
+  return {
+    x: Math.max(0, Math.min(100, Number(m[1]))),
+    y: Math.max(0, Math.min(100, Number(m[2])))
+  };
+}
+
+function formatCoverPos(x, y) {
+  const cx = Math.max(0, Math.min(100, Math.round(x * 10) / 10));
+  const cy = Math.max(0, Math.min(100, Math.round(y * 10) / 10));
+  return `${cx}% ${cy}%`;
+}
+
+function applyCoverFraming(imgEl, pos, zoom, allowZoom = true) {
+  if (!imgEl) return;
+  const safePos = pos || "50% 50%";
+  const safeZoom = allowZoom ? normalizeCoverZoom(zoom) : 1;
+  imgEl.style.objectPosition = safePos;
+  if (safeZoom > 1.001) {
+    imgEl.style.transformOrigin = safePos;
+    imgEl.style.transform = `scale(${safeZoom})`;
+  } else {
+    imgEl.style.transformOrigin = "";
+    imgEl.style.transform = "";
+  }
+}
+
+function setModalCoverFraming(section, pos, zoom) {
+  const safePos = pos ? (normalizeCoverPos(pos) || "50% 50%") : "50% 50%";
+  const safeZoom = normalizeCoverZoom(zoom);
+  modalCoverFraming[section] = { pos: safePos, zoom: safeZoom };
+  const ref = coverCropControlRefs.get(section);
+  if (!ref) return;
+  applyCoverFraming(ref.imgEl, safePos, safeZoom, true);
+  ref.slider.value = String(Math.round(safeZoom * 100));
+  ref.valEl.textContent = `${Math.round(safeZoom * 100)}%`;
+}
+
+function getModalCoverFraming(section) {
+  const st = modalCoverFraming[section] || { pos: "50% 50%", zoom: 1 };
+  return {
+    coverPos: normalizeCoverPos(st.pos),
+    coverZoom: normalizeCoverZoom(st.zoom)
+  };
+}
+
+function syncCoverControlsVisibility(imgEl, hasImage) {
+  for (const ref of coverCropControlRefs.values()) {
+    if (ref.imgEl === imgEl) {
+      ref.controls.hidden = !hasImage;
+      ref.previewBox.classList.toggle("has-image", hasImage);
+      ref.previewBox.title = hasImage ? "Зажми и перетащи, чтобы сдвинуть. Колёсико — масштаб. Короткий клик — выбрать файл." : "";
+      break;
+    }
+  }
+}
+
+function initCoverCropControls(section, previewBox, imgEl) {
+  if (!previewBox || !imgEl || coverCropControlRefs.has(section)) return;
+
+  const col = document.createElement("div");
+  col.className = "cover-preview-col";
+  previewBox.parentNode.insertBefore(col, previewBox);
+  col.appendChild(previewBox);
+
+  const controls = document.createElement("div");
+  controls.className = "cover-frame-controls";
+  controls.hidden = imgEl.hidden;
+
+  const slider = document.createElement("input");
+  slider.type = "range";
+  slider.className = "cover-zoom-slider";
+  slider.min = "100";
+  slider.max = "250";
+  slider.step = "5";
+  slider.value = "100";
+  slider.setAttribute("aria-label", "Масштаб обложки");
+
+  const valEl = document.createElement("span");
+  valEl.className = "cover-zoom-val";
+  valEl.textContent = "100%";
+
+  const resetBtn = document.createElement("button");
+  resetBtn.type = "button";
+  resetBtn.className = "btn btn-ghost cover-frame-reset";
+  resetBtn.textContent = "Сброс";
+  resetBtn.title = "Сбросить позицию и масштаб";
+
+  controls.append(slider, valEl, resetBtn);
+  col.appendChild(controls);
+
+  coverCropControlRefs.set(section, { previewBox, imgEl, controls, slider, valEl });
+
+  slider.addEventListener("input", () => {
+    const st = modalCoverFraming[section];
+    setModalCoverFraming(section, st.pos, Number(slider.value) / 100);
+  });
+
+  resetBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    setModalCoverFraming(section, "50% 50%", 1);
+  });
+
+  imgEl.draggable = false;
+  previewBox.addEventListener("dragstart", (e) => {
+    e.preventDefault();
+  });
+
+  previewBox.addEventListener("wheel", (e) => {
+    if (imgEl.hidden) return;
+    e.preventDefault();
+    const st = modalCoverFraming[section];
+    const delta = e.deltaY < 0 ? 0.1 : -0.1;
+    setModalCoverFraming(section, st.pos, st.zoom + delta);
+  }, { passive: false });
+
+  let dragState = null;
+  let suppressClick = false;
+
+  previewBox.addEventListener("pointerdown", (e) => {
+    if (imgEl.hidden || e.button !== 0) return;
+    e.preventDefault();
+    const rect = previewBox.getBoundingClientRect();
+    const cur = parseCoverPos(modalCoverFraming[section].pos);
+    dragState = {
+      id: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startPosX: cur.x,
+      startPosY: cur.y,
+      w: Math.max(1, rect.width),
+      h: Math.max(1, rect.height),
+      moved: false
+    };
+    try {
+      previewBox.setPointerCapture?.(e.pointerId);
+    } catch {
+      // Ignore if pointer capture is unavailable
+    }
+  });
+
+  const handleMove = (e) => {
+    if (!dragState || e.pointerId !== dragState.id) return;
+    const dx = e.clientX - dragState.startX;
+    const dy = e.clientY - dragState.startY;
+    if (!dragState.moved && Math.hypot(dx, dy) > 3) {
+      dragState.moved = true;
+      previewBox.classList.add("is-dragging");
+    }
+    if (!dragState.moved) return;
+    const zoom = Math.max(1, modalCoverFraming[section].zoom);
+    const nextX = dragState.startPosX - (dx / (dragState.w * zoom)) * 100;
+    const nextY = dragState.startPosY - (dy / (dragState.h * zoom)) * 100;
+    setModalCoverFraming(section, formatCoverPos(nextX, nextY), modalCoverFraming[section].zoom);
+  };
+
+  const endDrag = (e) => {
+    if (!dragState || (e && e.pointerId !== dragState.id)) return;
+    if (dragState.moved) {
+      suppressClick = true;
+      setTimeout(() => { suppressClick = false; }, 250);
+    }
+    previewBox.classList.remove("is-dragging");
+    dragState = null;
+  };
+
+  window.addEventListener("pointermove", handleMove);
+  window.addEventListener("pointerup", endDrag);
+  window.addEventListener("pointercancel", endDrag);
+
+  previewBox.addEventListener("click", (e) => {
+    if (suppressClick || dragState?.moved) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      suppressClick = false;
+    }
+  }, true);
+}
+
+function initAllCoverCropControls() {
+  initCoverCropControls("games", dom.coverPreviewBox, dom.coverPreviewImg);
+  initCoverCropControls("movies", dom.posterPreviewBox, dom.posterPreviewImg);
+  initCoverCropControls("music", dom.musicCoverPreviewBox, dom.musicCoverPreviewImg);
+  initCoverCropControls("books", dom.bookCoverPreviewBox, dom.bookCoverPreviewImg);
+}
+
+function resetCoverFramingByPreviewBox(previewBox) {
+  for (const [section, ref] of coverCropControlRefs.entries()) {
+    if (ref.previewBox === previewBox) {
+      setModalCoverFraming(section, "50% 50%", 1);
+      break;
+    }
+  }
+}
+
 function setupImageDropzone({ urlInput, clearBtn, previewBox, fileInput, dialogEl, onClearPending, onUpdatePreview, onFile }) {
   urlInput.addEventListener("input", () => {
     onClearPending();
@@ -34,6 +239,7 @@ function setupImageDropzone({ urlInput, clearBtn, previewBox, fileInput, dialogE
     onClearPending();
     urlInput.value = "";
     urlInput.placeholder = "https://...";
+    resetCoverFramingByPreviewBox(previewBox);
     onUpdatePreview("");
   });
   previewBox.addEventListener("click", () => fileInput.click());
@@ -666,10 +872,12 @@ function updateImagePreview(imgEl, placeholderEl, url) {
     imgEl.src = clean;
     imgEl.hidden = false;
     placeholderEl.hidden = true;
+    syncCoverControlsVisibility(imgEl, true);
   } else {
     imgEl.removeAttribute("src");
     imgEl.hidden = true;
     placeholderEl.hidden = false;
+    syncCoverControlsVisibility(imgEl, false);
   }
 }
 
@@ -900,7 +1108,7 @@ function createStatsBarRow(label, widthPct, valueText, fillClass) {
 // Обложки и уведомления
 // ==========================================
 
-function createSafeCoverImg(src, title, extraClass = "", sectionHint = "") {
+function createSafeCoverImg(src, title, extraClass = "", sectionHint = "", framing = null) {
   const img = document.createElement("img");
   if (extraClass) img.className = extraClass;
   img.alt = `Обложка ${title}`;
@@ -909,10 +1117,17 @@ function createSafeCoverImg(src, title, extraClass = "", sectionHint = "") {
   const fallback = makeFallbackSvg(title, sectionHint || (typeof currentSection === "string" ? currentSection : "games"));
   img.src = src && (isAllowedCoverSrc(src) || src.startsWith("blob:")) ? src : fallback;
 
+  if (framing && (framing.coverPos || Number(framing.coverZoom) > 1)) {
+    const cls = String(extraClass || "");
+    const allowZoom = !cls.includes("table-thumb") && !cls.includes("entry-thumb");
+    applyCoverFraming(img, framing.coverPos, framing.coverZoom, allowZoom);
+  }
+
   img.addEventListener("error", () => {
     if (img.dataset.fallbackApplied) return;
     img.dataset.fallbackApplied = "1";
     img.src = fallback;
+    applyCoverFraming(img, "50% 50%", 1, true);
   });
 
   return img;

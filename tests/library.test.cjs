@@ -62,3 +62,22 @@ test("Транзакция сохраняет параллельные изме�
   assert.equal(writes.games.items.length,2);
   assert.equal(Object.keys(writes).length,6);
 });
+
+test("Позиция и зум обложки сохраняются и безопасно нормализуются",()=>{
+  assert.equal(context.normalizeCoverPos("50% 50%"), "");
+  assert.equal(context.normalizeCoverPos("25.4% 80%"), "25.4% 80%");
+  assert.equal(context.normalizeCoverPos("invalid"), "");
+  assert.equal(context.normalizeCoverZoom(1), 1);
+  assert.equal(context.normalizeCoverZoom(5), 2.5);
+  assert.equal(context.normalizeCoverZoom("bad"), 1);
+
+  const game = context.normalizeGameRecord({title:"G", coverPos:"30% 20%", coverZoom:1.5});
+  const movie = context.normalizeMovieRecord({title:"M", coverPos:"10% 90%", coverZoom:2});
+  const music = context.normalizeMusicRecord({title:"Mu", coverPos:"70% 40%", coverZoom:1.25});
+  const book = context.normalizeBookRecord({title:"B", coverPos:"50% 10%", coverZoom:1.8});
+
+  for (const [rec, pos, zoom] of [[game,"30% 20%",1.5],[movie,"10% 90%",2],[music,"70% 40%",1.25],[book,"50% 10%",1.8]]) {
+    assert.equal(rec.coverPos, pos);
+    assert.equal(rec.coverZoom, zoom);
+  }
+});

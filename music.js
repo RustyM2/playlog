@@ -169,7 +169,7 @@ function buildMusicCardElement(item) {
 
   const coverWrap = document.createElement("div");
   coverWrap.className = "card-cover-wrap";
-  coverWrap.appendChild(createSafeCoverImg(resolveCoverDisplaySrc(item), item.title));
+  coverWrap.appendChild(createSafeCoverImg(resolveCoverDisplaySrc(item), item.title, "", "music", item));
   coverWrap.appendChild(createPinButton(item, true, "music"));
 
   const body = document.createElement("div");
@@ -236,7 +236,7 @@ function buildMusicTableRow(item) {
   const tdTitle = document.createElement("td");
   const cellBox = document.createElement("div");
   cellBox.className = "table-game-cell";
-  cellBox.appendChild(createSafeCoverImg(resolveCoverDisplaySrc(item), item.title, "table-thumb"));
+  cellBox.appendChild(createSafeCoverImg(resolveCoverDisplaySrc(item), item.title, "table-thumb", "music", item));
 
   const titleBox = document.createElement("div");
   titleBox.className = "table-game-title-box";
@@ -327,6 +327,7 @@ function openMusicModal(id) {
   dom.musicCoverSearchStatus.textContent = "Нажми «Найти обложку», вставь ссылку, перетащи файл или нажми Ctrl+V.";
 
   updateImagePreview(dom.musicCoverPreviewImg, dom.musicCoverPlaceholder, existingCoverSrc);
+  setModalCoverFraming("music", existing?.coverPos, existing?.coverZoom);
   dom.deleteMusicBtn.hidden = !existing;
   openModalWithFocus(dom.musicModal, dom.musicTitleInput);
 }
@@ -365,6 +366,7 @@ async function handleSaveMusic(e) {
     id,
     title,
     cover: activeCover,
+    ...getModalCoverFraming("music"),
     folderId: dom.musicFolderSelect.value || "",
     era: dom.musicEraInput.value.trim(),
     universe: document.getElementById("musicUniverse").value.trim(),

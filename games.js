@@ -33,7 +33,7 @@ function buildGameCardElement(game) {
 
   const coverWrap = document.createElement("div");
   coverWrap.className = "card-cover-wrap";
-  coverWrap.appendChild(createSafeCoverImg(resolveCoverDisplaySrc(game), game.title));
+  coverWrap.appendChild(createSafeCoverImg(resolveCoverDisplaySrc(game), game.title, "", "games", game));
   if (!session && game.status === "planned") {
     coverWrap.appendChild(createPinButton(game, true, false));
   }
@@ -122,7 +122,7 @@ function buildGameTableRow(game) {
   const tdGame = document.createElement("td");
   const cellBox = document.createElement("div");
   cellBox.className = "table-game-cell";
-  cellBox.appendChild(createSafeCoverImg(resolveCoverDisplaySrc(game), game.title, "table-thumb"));
+  cellBox.appendChild(createSafeCoverImg(resolveCoverDisplaySrc(game), game.title, "table-thumb", "games", game));
 
   const titleBox = document.createElement("div");
   titleBox.className = "table-game-title-box";
@@ -271,6 +271,7 @@ function openGameModal(id) {
   dom.coverSearchStatus.textContent = "Нажми «Найти обложку» (поиск по базе игр), вставь ссылку, перетащи файл или нажми Ctrl+V.";
 
   updateImagePreview(dom.coverPreviewImg, dom.coverPlaceholder, existingCoverSrc);
+  setModalCoverFraming("games", existing?.coverPos, existing?.coverZoom);
   dom.deleteGameBtn.hidden = !existing;
   openModalWithFocus(dom.gameModal, dom.gameTitleInput);
 }
@@ -310,6 +311,7 @@ async function handleSaveGame(e) {
     id,
     title,
     cover: activeCover,
+    ...getModalCoverFraming("games"),
     gameType: modalGameType,
     status: isSession ? "playing" : dom.gameStatusSelect.value,
     platform: dom.gamePlatformInput.value.trim(),
