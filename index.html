@@ -370,7 +370,6 @@
             <option value="all">Все записи</option>
             <option value="unrated">Без оценки</option>
             <option value="nocover">Без обложки</option>
-            <option value="platinum" data-games-story-only="1">Только 100%</option>
           </select>
 
           <select id="sortSelect" aria-label="Сортировка">
@@ -389,10 +388,6 @@
 
           <button class="btn btn-secondary btn-compact" id="randomItemBtn" type="button" title="Выбрать случайную запись">
             Случайная
-          </button>
-
-          <button class="btn btn-ghost btn-compact" id="copyListBtn" type="button" title="Скопировать отфильтрованный список для Telegram">
-            Копировать список
           </button>
 
           <div class="view-switch" id="viewSwitchGroup" role="group" aria-label="Режим отображения">
@@ -508,7 +503,10 @@
 
         <div class="field">
           <label for="gameUniverse">Франшиза</label>
-          <input id="gameUniverse" type="text" list="worldNames" placeholder="Например: Ведьмак, Dark Souls (необязательно)" autocomplete="off">
+          <div class="clearable-input">
+            <input id="gameUniverse" type="text" list="worldNames" placeholder="Например: Ведьмак, Dark Souls (необязательно)" autocomplete="off">
+            <button class="input-clear-btn" type="button" data-clear-universe="game" aria-label="Очистить франшизу" hidden>&times;</button>
+          </div>
           <div class="genre-chips" id="gameUniverseChips"></div>
         </div>
 
@@ -524,13 +522,14 @@
           <div class="genre-chips" id="genreQuickTags"></div>
         </div>
 
-        <div class="fields-row-two">
-          <div class="field">
-            <label for="gameLinkInput">Ссылка (Steam, HLTB, гайд)</label>
-            <input id="gameLinkInput" type="url" placeholder="https://store.steampowered.com/..." autocomplete="off" spellcheck="false">
-          </div>
+        <div class="field">
+          <label for="gameLinkInput">Ссылка (Steam, HLTB, гайд)</label>
+          <input id="gameLinkInput" type="url" placeholder="https://store.steampowered.com/..." autocomplete="off" spellcheck="false">
+        </div>
 
-          <div class="completion-meta-row" id="storyMetaFields">
+        <details class="extra-fields-details" id="storyMetaFields">
+          <summary>Дополнительно (прохождения, 100%)</summary>
+          <div class="completion-meta-row">
             <div class="field completion-count-field">
               <label for="gamePlaythroughsInput">Прохождений</label>
               <input id="gamePlaythroughsInput" type="number" min="0" max="99" step="1" placeholder="1" autocomplete="off">
@@ -541,7 +540,7 @@
               <span>100% / Платина</span>
             </label>
           </div>
-        </div>
+        </details>
 
         <div class="field">
           <div class="rating-field-header">
@@ -686,7 +685,10 @@
 
         <div class="field">
           <label for="movieUniverse">Франшиза</label>
-          <input id="movieUniverse" type="text" list="worldNames" placeholder="Например: Дюна, Властелин колец (необязательно)" autocomplete="off">
+          <div class="clearable-input">
+            <input id="movieUniverse" type="text" list="worldNames" placeholder="Например: Дюна, Властелин колец (необязательно)" autocomplete="off">
+            <button class="input-clear-btn" type="button" data-clear-universe="movie" aria-label="Очистить франшизу" hidden>&times;</button>
+          </div>
           <div class="genre-chips" id="movieUniverseChips"></div>
         </div>
 
@@ -811,7 +813,10 @@
 
         <div class="field">
           <label for="musicUniverse">Франшиза</label>
-          <input id="musicUniverse" type="text" list="worldNames" placeholder="Например: Cyberpunk, Arcane (необязательно)" autocomplete="off">
+          <div class="clearable-input">
+            <input id="musicUniverse" type="text" list="worldNames" placeholder="Например: Cyberpunk, Arcane (необязательно)" autocomplete="off">
+            <button class="input-clear-btn" type="button" data-clear-universe="music" aria-label="Очистить франшизу" hidden>&times;</button>
+          </div>
           <div class="genre-chips" id="musicUniverseChips"></div>
         </div>
 
@@ -1004,7 +1009,10 @@
 
         <div class="field">
           <label for="bookUniverse">Франшиза</label>
-          <input id="bookUniverse" type="text" list="worldNames" placeholder="Например: Ведьмак, Дюна (необязательно)" autocomplete="off">
+          <div class="clearable-input">
+            <input id="bookUniverse" type="text" list="worldNames" placeholder="Например: Ведьмак, Дюна (необязательно)" autocomplete="off">
+            <button class="input-clear-btn" type="button" data-clear-universe="book" aria-label="Очистить франшизу" hidden>&times;</button>
+          </div>
           <div class="genre-chips" id="bookUniverseChips"></div>
         </div>
 

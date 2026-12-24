@@ -391,9 +391,17 @@ function overview() {
   group(box, "Недавно изменено", all.slice(0, 6));
 }
 
+function syncUniverseClearBtn(type) {
+  const input = byId(`${type}Universe`);
+  const btn = document.querySelector(`[data-clear-universe="${type}"]`);
+  if (!input || !btn) return;
+  btn.hidden = !input.value.trim();
+}
+
 function renderUniverseChips(type) {
   const input = byId(`${type}Universe`);
   const box = byId(`${type}UniverseChips`);
+  syncUniverseClearBtn(type);
   if (!input || !box) return;
   box.replaceChildren();
   const worlds = getAllFranchiseNames();
@@ -419,7 +427,14 @@ function fillWorld(type, item) {
   byId("worldNames").replaceChildren(...worlds.map((name) => new Option(name, name)));
   renderUniverseChips(type);
   input.oninput = () => renderUniverseChips(type);
-  byId(`${type}Suggestion`)?.remove();
+  const clearBtn = document.querySelector(`[data-clear-universe="${type}"]`);
+  if (clearBtn) {
+    clearBtn.onclick = () => {
+      input.value = "";
+      renderUniverseChips(type);
+      input.focus();
+    };
+  }
 }
 
 function readSeasons() {
@@ -870,6 +885,22 @@ async function handleFillMetadataByTitle(type) {
       renderUniverseChips("book");
     }
 
+    const linksBoxMap = {
+      game: dom.coverSearchLinks,
+      movie: dom.posterSearchLinks,
+      music: dom.musicCoverSearchLinks,
+      book: dom.bookCoverSearchLinks
+    };
+    const linksBox = linksBoxMap[type];
+    const missingMeta = !merged.genre || !merged.universe || (type === "book" && !merged.author);
+    if (linksBox && (filledLabels.length === 0 || missingMeta)) {
+      const googleSuffix = type === "game" ? "игра" : type === "movie" ? "фильм" : type === "book" ? "книга" : "музыка";
+      renderExternalLinks(linksBox, [
+        { label: "Wikidata ↗", url: `https://www.wikidata.org/w/index.php?search=${encodeURIComponent(query)}` },
+        { label: "Google ↗", url: `https://www.google.com/search?q=${encodeURIComponent(`${query} ${googleSuffix}`)}` }
+      ]);
+    }
+
     if (filledLabels.length) {
       const msg = `Заполнено: ${filledLabels.join(", ")}`;
       if (cfg.statusEl) cfg.statusEl.textContent = msg;
@@ -884,77 +915,6 @@ async function handleFillMetadataByTitle(type) {
       btn.textContent = origLabel;
     }
   }
-}
-
-function suggestInfo(type, { label, url, info = {} }) {
-  byId(type + "Suggestion")?.remove();
-  const steam = (url || "").match(/apps\/(\d+)\//);
-  const sectionMap = { game: "games", movie: "movies", music: "music", book: "books" };
-  const section = sectionMap[type] || "games";
-
-  const translatedGenre = info.genre ? translateGenresToRu(info.genre, section) : "";
-  const link = info.link || (steam ? `https://store.steampowered.com/app/${steam[1]}/` : "");
-  const platform = type === "game" ? (info.platform || (steam ? "PC" : "")) : "";
-
-  const values = {
-    Title: info.artist || label || "",
-    Author: info.author || "",
-    Genre: translatedGenre,
-    Universe: info.universe || "",
-    Year: info.year || "",
-    Era: type === "music" ? (info.year || "") : "",
-    Platform: platform,
-    TotalPages: info.pages || "",
-    Link: link
-  };
-
-  const previewParts = [];
-  if (values.Author) previewParts.push(values.Author);
-  if (values.Platform) previewParts.push(values.Platform);
-  if (values.Universe) previewParts.push(values.Universe);
-  if (values.Year) previewParts.push(String(values.Year));
-  if (values.TotalPages) previewParts.push(`${values.TotalPages} стр.`);
-  if (values.Genre) previewParts.push(values.Genre);
-  if (values.Link && !previewParts.length) previewParts.push("ссылка");
-
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.id = type + "Suggestion";
-  btn.className = "btn cover-apply-btn";
-
-  const titleLine = document.createElement("span");
-  titleLine.className = "cover-apply-title";
-  titleLine.textContent = `Заполнить данные · ${values.Title}`;
-  btn.append(titleLine);
-
-  if (previewParts.length) {
-    const previewLine = document.createElement("span");
-    previewLine.className = "cover-apply-preview";
-    previewLine.textContent = `Будет подставлено: ${previewParts.join(" · ")}`;
-    btn.append(previewLine);
-  }
-
-  btn.onclick = () => {
-    for (const [key, value] of Object.entries(values)) {
-      if (!value) continue;
-      const input = key === "Universe" ? byId(type + "Universe") : dom[type + key + "Input"];
-      if (input) input.value = String(value);
-    }
-    if (translatedGenre && typeof renderQuickGenreChips === "function") {
-      renderQuickGenreChips(section);
-    }
-    if (values.Universe) renderUniverseChips(type);
-    btn.remove();
-    dom[type + "TitleInput"]?.scrollIntoView({ block: "nearest" });
-    if (typeof showToast === "function") showToast("Данные заполнены");
-  };
-
-  ({
-    game: dom.coverResults,
-    movie: dom.posterResults,
-    music: dom.musicCoverResults,
-    book: dom.bookCoverResults
-  })[type].after(btn);
 }
 
 function noteVersions(prev,text) {

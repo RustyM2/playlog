@@ -214,7 +214,6 @@ function cacheElements() {
   dom.extraFilterSelect = document.getElementById("extraFilterSelect");
   dom.sortSelect = document.getElementById("sortSelect");
   dom.randomItemBtn = document.getElementById("randomItemBtn");
-  dom.copyListBtn = document.getElementById("copyListBtn");
   dom.viewGridBtn = document.getElementById("viewGridBtn");
   dom.viewTableBtn = document.getElementById("viewTableBtn");
   dom.viewSwitchGroup = document.getElementById("viewSwitchGroup");
@@ -704,7 +703,6 @@ function bindEvents() {
     renderItems();
   });
   dom.randomItemBtn.addEventListener("click", () => openRandomModal(false));
-  dom.copyListBtn.addEventListener("click", handleCopyFilteredList);
   dom.viewGridBtn.addEventListener("click", () => setViewMode("grid"));
   dom.viewTableBtn.addEventListener("click", () => setViewMode("table"));
 
