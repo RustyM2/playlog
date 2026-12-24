@@ -53,7 +53,7 @@ function updateLastBackupIndicator() {
 
 async function updateStorageMeter() {
   let dataBytes = 0;
-  [...games, ...movies, ...music, ...notes].forEach((item) => {
+  [...games, ...movies, ...music, ...books, ...notes].forEach((item) => {
     if (item.cover instanceof Blob) {
       dataBytes += item.cover.size;
       const meta = { ...item, cover: "" };
@@ -99,12 +99,13 @@ function formatBytes(bytes) {
 
 async function buildJsonBackupPayload() {
   return {
-    version: 5,
+    version: 6,
     exportedAt: Date.now(),
     games: await serializeListForStorage(games),
     movies: await serializeListForStorage(movies),
     music: await serializeListForStorage(music),
     musicFolders: getMusicFolders(),
+    books: await serializeListForStorage(books),
     notes: await serializeListForStorage(notes)
   };
 }
@@ -206,6 +207,35 @@ function handleExportCsv() {
     return;
   }
 
+  if (currentSection === "books") {
+    const activeB = getActiveBooks();
+    const header = ["ID", "Название", "Автор", "Категория", "Статус", "Год", "Текущая страница", "Всего страниц", "Жанр", "Франшиза", "Оценка (из 10)", "Ссылка", "Отзыв", "Обложка"];
+    const rows = activeB.map((b) => {
+      const coverInfo = b.cover instanceof Blob || (typeof b.cover === "string" && b.cover.startsWith("data:image/"))
+        ? "[Локальный файл]" : (b.cover || "");
+      return [
+        b.id,
+        b.title,
+        b.author || "",
+        b.category || "",
+        BOOK_STATUS_META[b.status] ? BOOK_STATUS_META[b.status].label : b.status,
+        b.releaseYear || "",
+        b.currentPage || "",
+        b.totalPages || "",
+        b.genre || "",
+        b.universe || "",
+        b.rating > 0 ? formatRating(b.rating) : "",
+        b.link || "",
+        b.review || "",
+        coverInfo
+      ];
+    });
+    const csv = "\uFEFF" + [header, ...rows].map((r) => r.map(escapeCsvCell).join(",")).join("\r\n");
+    downloadFile(csv, `playlog-books-${dateStr}.csv`, "text/csv;charset=utf-8");
+    showToast("CSV книг скачан");
+    return;
+  }
+
   if (currentSection === "notes") {
     const activeN = getActiveNotes();
     const header = ["ID", "Заголовок", "Текст", "Тег", "Закреплена", "Дата"];
@@ -264,10 +294,12 @@ function handleImportJsonFile(e) {
       let importedMovies = [];
       let importedMusic = [];
       let importedMusicFolders = [];
+      let importedBooks = [];
       let importedNotes = [];
       let hasMoviesPayload = false;
       let hasMusicPayload = false;
       let hasMusicFoldersPayload = false;
+      let hasBooksPayload = false;
       let hasNotesPayload = false;
 
       if (Array.isArray(parsed)) {
@@ -296,6 +328,12 @@ function handleImportJsonFile(e) {
           hasMusicFoldersPayload = true;
           importedMusicFolders = normalizeMusicFolders(parsed.musicFolders);
         }
+        if (Array.isArray(parsed.books)) {
+          hasBooksPayload = true;
+          importedBooks = parsed.books
+            .filter((item) => (item?.purged && item.deletedAt) || item && typeof item.title === "string" && item.title.trim())
+            .map((item) => normalizeBookRecord(item));
+        }
         if (Array.isArray(parsed.notes)) {
           hasNotesPayload = true;
           importedNotes = parsed.notes
@@ -308,17 +346,18 @@ function handleImportJsonFile(e) {
 
       for (const key of libraryKeys) {
         const source = Array.isArray(parsed) ? (key === "games" ? parsed : undefined) : parsed[key];
-        const list = {games:importedGames,movies:importedMovies,music:importedMusic,notes:importedNotes}[key];
+        const list = {games:importedGames,movies:importedMovies,music:importedMusic,books:importedBooks,notes:importedNotes}[key];
         if (source !== undefined && (!Array.isArray(source) || source.length !== list.length || new Set(list.map(x=>x.id)).size !== list.length)) throw new Error("Некорректный раздел");
       }
       const activeGamesInFile = importedGames.filter((g) => !g.deletedAt).length;
       const activeMoviesInFile = importedMovies.filter((m) => !m.deletedAt).length;
       const activeMusicInFile = importedMusic.filter((m) => !m.deletedAt).length;
+      const activeBooksInFile = importedBooks.filter((b) => !b.deletedAt).length;
       const activeNotesInFile = importedNotes.filter((n) => !n.deletedAt).length;
 
       if (
-        activeGamesInFile === 0 && activeMoviesInFile === 0 && activeMusicInFile === 0 && activeNotesInFile === 0 &&
-        importedGames.length === 0 && importedMovies.length === 0 && importedMusic.length === 0 && importedNotes.length === 0
+        activeGamesInFile === 0 && activeMoviesInFile === 0 && activeMusicInFile === 0 && activeBooksInFile === 0 && activeNotesInFile === 0 &&
+        importedGames.length === 0 && importedMovies.length === 0 && importedMusic.length === 0 && importedBooks.length === 0 && importedNotes.length === 0
       ) {
         showToast("В файле не найдено подходящих записей.");
         return;
@@ -329,15 +368,24 @@ function handleImportJsonFile(e) {
         movies: importedMovies,
         music: importedMusic,
         musicFolders: importedMusicFolders,
+        books: importedBooks,
         notes: importedNotes,
         hasMoviesPayload,
         hasMusicPayload,
         hasMusicFoldersPayload,
+        hasBooksPayload,
         hasNotesPayload
       };
 
       if (!hasGamesPayload) {
-        dom.importFileSummary.textContent = "Игры не изменятся. Разделы для импорта: " + [hasMoviesPayload && "кино (" + activeMoviesInFile + ")", hasMusicPayload && "музыка (" + activeMusicInFile + ")", hasNotesPayload && "заметки (" + activeNotesInFile + ")"].filter(Boolean).join(", ");
+        dom.importFileSummary.textContent = "Игры не изменятся. Разделы для импорта: " + [
+          hasMoviesPayload && "кино (" + activeMoviesInFile + ")",
+          hasMusicPayload && "музыка (" + activeMusicInFile + ")",
+          hasBooksPayload && "книги (" + activeBooksInFile + ")",
+          hasNotesPayload && "заметки (" + activeNotesInFile + ")"
+        ].filter(Boolean).join(", ");
+      } else if (hasBooksPayload) {
+        dom.importFileSummary.textContent = `Найдено в файле: игр — ${activeGamesInFile}, кино — ${activeMoviesInFile}, музыки — ${activeMusicInFile}, книг — ${activeBooksInFile}, заметок — ${activeNotesInFile}. Выбери способ загрузки:`;
       } else if (hasNotesPayload) {
         dom.importFileSummary.textContent = `Найдено в файле: игр — ${activeGamesInFile}, кино — ${activeMoviesInFile}, музыки — ${activeMusicInFile}, заметок — ${activeNotesInFile}. Выбери способ загрузки:`;
       } else if (hasMusicPayload) {
@@ -367,35 +415,38 @@ async function applyPendingImport(mode) {
     movies: impMovies,
     music: impMusic,
     musicFolders: impFolders,
+    books: impBooks,
     notes: impNotes,
     hasMoviesPayload,
     hasMusicPayload,
     hasMusicFoldersPayload,
+    hasBooksPayload,
     hasNotesPayload
   } = pendingImportPayload;
 
   const replace = mode === "replace";
   if (!await saveSnapshot("Перед импортом")) return;
-  const previous = {games,movies,music,notes};
+  const previous = {games,movies,music,books,notes};
   const combine = replace ? replacementRecords : combineSection;
   if (hasGamesPayload) games = combine(games,impGames);
   if (hasMoviesPayload) movies = combine(movies,impMovies);
   if (hasMusicPayload) music = combine(music,impMusic);
+  if (hasBooksPayload) books = combine(books,impBooks);
   if (hasNotesPayload) notes = combine(notes,impNotes);
   if (!await persistLibrary()) {
-    ({games,movies,music,notes}=previous);
+    ({games,movies,music,books,notes}=previous);
     return;
   }
   if (hasMusicFoldersPayload) {
     settings.musicFolders = replace ? impFolders : mergeMusicFolders(getMusicFolders(),impFolders);
     saveSettings(settings);
   }
-  const [addedGames,addedMovies,addedMusic,addedNotes] = [games,movies,music,notes].map((list,i)=>list.length-previous[libraryKeys[i]].length);
+  const [addedGames,addedMovies,addedMusic,addedBooks,addedNotes] = [games,movies,music,books,notes].map((list,i)=>list.length-previous[libraryKeys[i]].length);
   revokeAllCoverObjectUrls();
   renderAll();
   closeImportModeModal();
   closeSettingsModal();
-  showToast(replace ? "Данные заменены из бэкапа" : `Объединено: игр +${addedGames}, кино +${addedMovies}, музыки +${addedMusic}, заметок +${addedNotes}`);
+  showToast(replace ? "Данные заменены из бэкапа" : `Объединено: игр +${addedGames}, кино +${addedMovies}, музыки +${addedMusic}, книг +${addedBooks}, заметок +${addedNotes}`);
 }
 
 // ==========================================
@@ -412,11 +463,14 @@ function getTrashedItems() {
   const trashedMusic = music
     .filter((m) => !m.purged && m.deletedAt !== null && Boolean(m.deletedAt))
     .map((item) => ({ section: "music", item }));
+  const trashedBooks = books
+    .filter((b) => !b.purged && b.deletedAt !== null && Boolean(b.deletedAt))
+    .map((item) => ({ section: "books", item }));
   const trashedNotes = notes
     .filter((n) => !n.purged && n.deletedAt !== null && Boolean(n.deletedAt))
     .map((item) => ({ section: "notes", item }));
 
-  return [...trashedGames, ...trashedMovies, ...trashedMusic, ...trashedNotes].sort(
+  return [...trashedGames, ...trashedMovies, ...trashedMusic, ...trashedBooks, ...trashedNotes].sort(
     (a, b) => toTimestampMs(b.item.deletedAt) - toTimestampMs(a.item.deletedAt)
   );
 }
@@ -460,9 +514,11 @@ function renderTrashList() {
       ? (item.mediaType === "series" ? "Сериалы" : "Фильмы")
       : section === "music"
         ? "Музыка"
-        : section === "notes"
-          ? "Заметки"
-          : (isSessionGame(item) ? "Сессионные игры" : "Сюжетные игры");
+        : section === "books"
+          ? "Книга"
+          : section === "notes"
+            ? "Заметки"
+            : (isSessionGame(item) ? "Сессионные игры" : "Сюжетные игры");
     const dateLabel = item.deletedAt ? formatDateRu(getLocalIsoDate(new Date(item.deletedAt))) : "";
     const meta = document.createElement("div");
     meta.className = "trash-item-meta";
@@ -492,7 +548,7 @@ function renderTrashList() {
 }
 
 async function restoreTrashedItem(section, id) {
-  const list = section === "movies" ? movies : section === "music" ? music : section === "notes" ? notes : games;
+  const list = section === "movies" ? movies : section === "music" ? music : section === "books" ? books : section === "notes" ? notes : games;
   const idx = list.findIndex((entry) => entry.id === id);
   if (idx === -1) return;
 
@@ -505,7 +561,7 @@ async function restoreTrashedItem(section, id) {
 }
 
 async function deleteTrashedItemPermanently(section, id) {
-  const list = section === "movies" ? movies : section === "music" ? music : section === "notes" ? notes : games;
+  const list = section === "movies" ? movies : section === "music" ? music : section === "books" ? books : section === "notes" ? notes : games;
   const idx = list.findIndex((entry) => entry.id === id);
   if (idx === -1) return;
 
@@ -528,14 +584,14 @@ function handleEmptyTrash() {
     `Будут удалены навсегда все записи в корзине (${trashed.length}). Это действие нельзя отменить.`,
     "Удалить навсегда",
     async () => {
-      const previous = {games:[...games], movies:[...movies], music:[...music], notes:[...notes]};
+      const previous = {games:[...games], movies:[...movies], music:[...music], books:[...books], notes:[...notes]};
       for (const {section, item} of trashed) {
-        const list = {games,movies,music,notes}[section];
+        const list = {games,movies,music,books,notes}[section];
         const idx = list.findIndex(entry=>entry.id===item.id && entry.deletedAt);
         if (idx>=0) list[idx] = purgeRecord(item);
       }
       if (!await persistLibrary()) {
-        ({games,movies,music,notes}=previous);
+        ({games,movies,music,books,notes}=previous);
         return;
       }
       trashed.forEach(({item})=>revokeCoverObjectUrl(item.id));

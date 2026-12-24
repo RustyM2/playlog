@@ -1,15 +1,17 @@
 let games = [];
 let movies = [];
 let music = [];
+let books = [];
 let notes = [];
 let settings = loadSettings();
 
-let currentSection = settings.lastSection === "movies" ? "movies" : settings.lastSection === "music" ? "music" : settings.lastSection === "notes" ? "notes" : "games";
+let currentSection = ["movies", "music", "books", "notes"].includes(settings.lastSection) ? settings.lastSection : "games";
 let currentGameMode = settings.lastMode === "session" ? "session" : "story";
 let currentMovieMode = settings.lastMovieMode === "series" ? "series" : "movie";
 let currentMusicFolder = "all";
 let currentFilter = "all";
 let currentPlatform = "all";
+let currentBookAuthor = "all";
 let currentMovieYear = "all";
 let currentGenre = "all";
 let currentUniverse = "all";
@@ -24,6 +26,7 @@ let bulkPrimaryType = "story";
 let modalGameRating = 0;
 let modalMovieRating = 0;
 let modalMusicRating = 0;
+let modalBookRating = 0;
 
 let uploadedGameBlob = null;
 let uploadedGamePreviewUrl = "";
@@ -31,6 +34,8 @@ let uploadedMovieBlob = null;
 let uploadedMoviePreviewUrl = "";
 let uploadedMusicBlob = null;
 let uploadedMusicPreviewUrl = "";
+let uploadedBookBlob = null;
+let uploadedBookPreviewUrl = "";
 
 let pendingImportPayload = null;
 let pendingConfirmAction = null;
@@ -38,6 +43,7 @@ let activeRatingPopover = null;
 let gameRatingController = null;
 let movieRatingController = null;
 let musicRatingController = null;
+let bookRatingController = null;
 let lastFocusedBeforeModal = null;
 let lastFocusedBeforeSidebar = null;
 let lastRandomItemId = null;
@@ -72,6 +78,7 @@ async function init() {
   games = result.games;
   movies = result.movies;
   music = result.music || [];
+  books = result.books || [];
   notes = result.notes || [];
   if (typeof initNotesWorkspace === "function") initNotesWorkspace();
   initExplore();
@@ -131,6 +138,7 @@ function cacheElements() {
   dom.sidebarGamesCount = document.getElementById("sidebarGamesCount");
   dom.sidebarMoviesCount = document.getElementById("sidebarMoviesCount");
   dom.sidebarMusicCount = document.getElementById("sidebarMusicCount");
+  dom.sidebarBooksCount = document.getElementById("sidebarBooksCount");
   dom.sidebarNotesCount = document.getElementById("sidebarNotesCount");
   dom.topbarBackupDot = document.getElementById("topbarBackupDot");
   dom.sidebarBackupDot = document.getElementById("sidebarBackupDot");
@@ -199,6 +207,7 @@ function cacheElements() {
   dom.searchInput = document.getElementById("searchInput");
   dom.resetFiltersBtn = document.getElementById("resetFiltersBtn");
   dom.platformFilterSelect = document.getElementById("platformFilterSelect");
+  dom.bookAuthorFilterSelect = document.getElementById("bookAuthorFilterSelect");
   dom.movieYearFilterSelect = document.getElementById("movieYearFilterSelect");
   dom.genreFilterSelect = document.getElementById("genreFilterSelect");
   dom.universeFilterSelect = document.getElementById("universeFilterSelect");
@@ -321,6 +330,42 @@ function cacheElements() {
   dom.musicFolderModalTitle = document.getElementById("musicFolderModalTitle");
   dom.musicFolderIdInput = document.getElementById("musicFolderIdInput");
   dom.musicFolderNameInput = document.getElementById("musicFolderNameInput");
+
+  // Модалка книг
+  dom.bookModal = document.getElementById("bookModal");
+  dom.bookModalDialog = document.getElementById("bookModalDialog");
+  dom.bookForm = document.getElementById("bookForm");
+  dom.bookModalTitle = document.getElementById("bookModalTitle");
+  dom.bookIdInput = document.getElementById("bookIdInput");
+  dom.bookTitleInput = document.getElementById("bookTitleInput");
+  dom.searchBookCoverBtn = document.getElementById("searchBookCoverBtn");
+  dom.bookCoverSearchStatus = document.getElementById("bookCoverSearchStatus");
+  dom.bookCoverSearchLinks = document.getElementById("bookCoverSearchLinks");
+  dom.bookCoverResults = document.getElementById("bookCoverResults");
+  dom.bookCoverPreviewBox = document.getElementById("bookCoverPreviewBox");
+  dom.bookCoverPreviewImg = document.getElementById("bookCoverPreviewImg");
+  dom.bookCoverPlaceholder = document.getElementById("bookCoverPlaceholder");
+  dom.bookCoverUrlInput = document.getElementById("bookCoverUrlInput");
+  dom.bookCoverFileInput = document.getElementById("bookCoverFileInput");
+  dom.clearBookCoverBtn = document.getElementById("clearBookCoverBtn");
+  dom.bookAuthorInput = document.getElementById("bookAuthorInput");
+  dom.bookAuthorSuggestions = document.getElementById("bookAuthorSuggestions");
+  dom.bookYearInput = document.getElementById("bookYearInput");
+  dom.bookStatusSelect = document.getElementById("bookStatusSelect");
+  dom.bookCategorySelect = document.getElementById("bookCategorySelect");
+  dom.bookCurrentPageInput = document.getElementById("bookCurrentPageInput");
+  dom.bookTotalPagesInput = document.getElementById("bookTotalPagesInput");
+  dom.bookGenreInput = document.getElementById("bookGenreInput");
+  dom.bookGenreSuggestions = document.getElementById("bookGenreSuggestions");
+  dom.bookGenreQuickTags = document.getElementById("bookGenreQuickTags");
+  dom.bookLinkInput = document.getElementById("bookLinkInput");
+  dom.bookModalRatingWidget = document.getElementById("bookModalRatingWidget");
+  dom.bookModalRatingInput = document.getElementById("bookModalRatingInput");
+  dom.bookRatingMinusBtn = document.getElementById("bookRatingMinusBtn");
+  dom.bookRatingPlusBtn = document.getElementById("bookRatingPlusBtn");
+  dom.bookRatingTextLabel = document.getElementById("bookRatingTextLabel");
+  dom.bookReviewInput = document.getElementById("bookReviewInput");
+  dom.deleteBookBtn = document.getElementById("deleteBookBtn");
 
   // Остальные модалки
   dom.randomModal = document.getElementById("randomModal");
@@ -476,6 +521,8 @@ function bindEvents() {
   document.getElementById("cancelMovieBtn").addEventListener("click", closeMovieModal);
   document.getElementById("closeMusicModalBtn").addEventListener("click", closeMusicModal);
   document.getElementById("cancelMusicBtn").addEventListener("click", closeMusicModal);
+  document.getElementById("closeBookModalBtn").addEventListener("click", closeBookModal);
+  document.getElementById("cancelBookBtn").addEventListener("click", closeBookModal);
   document.getElementById("closeMusicFolderModalBtn").addEventListener("click", closeMusicFolderModal);
   document.getElementById("cancelMusicFolderBtn").addEventListener("click", closeMusicFolderModal);
   document.getElementById("closeRandomModalBtn").addEventListener("click", closeRandomModal);
@@ -501,6 +548,7 @@ function bindEvents() {
     [dom.gameModal, closeGameModal],
     [dom.movieModal, closeMovieModal],
     [dom.musicModal, closeMusicModal],
+    [dom.bookModal, closeBookModal],
     [dom.musicFolderModal, closeMusicFolderModal],
     [dom.randomModal, closeRandomModal],
     [dom.bulkAddModal, closeBulkAddModal],
@@ -558,6 +606,7 @@ function bindEvents() {
       else if (!dom.gameModal.hidden) closeGameModal();
       else if (!dom.movieModal.hidden) closeMovieModal();
       else if (!dom.musicModal.hidden) closeMusicModal();
+      else if (dom.bookModal && !dom.bookModal.hidden) closeBookModal();
       else if (!dom.musicFolderModal.hidden) closeMusicFolderModal();
       else if (dom.noteModal && !dom.noteModal.hidden) closeNoteModal();
       else if (!dom.statsModal.hidden) closeStatsModal();
@@ -626,6 +675,12 @@ function bindEvents() {
     currentPlatform = e.target.value;
     renderItems();
   });
+  if (dom.bookAuthorFilterSelect) {
+    dom.bookAuthorFilterSelect.addEventListener("change", (e) => {
+      currentBookAuthor = e.target.value;
+      renderItems();
+    });
+  }
   dom.movieYearFilterSelect.addEventListener("change", (e) => {
     currentMovieYear = e.target.value;
     renderItems();
@@ -666,6 +721,10 @@ function bindEvents() {
   bindCtrlEnterSubmit(dom.musicForm);
   dom.deleteMusicBtn.addEventListener("click", handleDeleteMusic);
 
+  dom.bookForm.addEventListener("submit", handleSaveBook);
+  bindCtrlEnterSubmit(dom.bookForm);
+  dom.deleteBookBtn.addEventListener("click", handleDeleteBook);
+
   dom.musicFolderForm.addEventListener("submit", handleSaveMusicFolder);
 
   dom.bulkAddForm.addEventListener("submit", handleBulkAddSubmit);
@@ -673,6 +732,7 @@ function bindEvents() {
   dom.gameGenreInput.addEventListener("input", () => renderQuickGenreChips("games"));
   dom.movieGenreInput.addEventListener("input", () => renderQuickGenreChips("movies"));
   dom.musicGenreInput.addEventListener("input", () => renderQuickGenreChips("music"));
+  dom.bookGenreInput.addEventListener("input", () => renderQuickGenreChips("books"));
 
   // Оценки в модалках
   dom.modalRatingInput.addEventListener("input", () => {
@@ -706,10 +766,26 @@ function bindEvents() {
     setModalMusicRating(Math.min(10, normalizeRating(modalMusicRating + 0.5)));
   });
 
+  dom.bookModalRatingInput.addEventListener("input", () => {
+    const raw = dom.bookModalRatingInput.value.trim();
+    setModalBookRating(raw === "" ? 0 : raw, true);
+  });
+  dom.bookRatingMinusBtn.addEventListener("click", () => {
+    setModalBookRating(Math.max(0, normalizeRating(modalBookRating - 0.5)));
+  });
+  dom.bookRatingPlusBtn.addEventListener("click", () => {
+    setModalBookRating(Math.min(10, normalizeRating(modalBookRating + 0.5)));
+  });
+
   // Обложки и постеры: поиск, URL, файл, Drag&Drop, Ctrl+V
   dom.searchCoverBtn.addEventListener("click", handleSearchGameCovers);
   dom.searchPosterBtn.addEventListener("click", handleSearchMoviePosters);
   dom.searchMusicCoverBtn.addEventListener("click", handleSearchMusicCovers);
+  dom.searchBookCoverBtn.addEventListener("click", handleSearchBookCovers);
+  document.getElementById("fillGameMetaBtn")?.addEventListener("click", () => handleFillMetadataByTitle("game"));
+  document.getElementById("fillMovieMetaBtn")?.addEventListener("click", () => handleFillMetadataByTitle("movie"));
+  document.getElementById("fillMusicMetaBtn")?.addEventListener("click", () => handleFillMetadataByTitle("music"));
+  document.getElementById("fillBookMetaBtn")?.addEventListener("click", () => handleFillMetadataByTitle("book"));
 
   setupImageDropzone({
     urlInput: dom.coverUrlInput,
@@ -744,12 +820,25 @@ function bindEvents() {
     onFile: (file) => handleUploadFile(file, "music")
   });
 
+  setupImageDropzone({
+    urlInput: dom.bookCoverUrlInput,
+    clearBtn: dom.clearBookCoverBtn,
+    previewBox: dom.bookCoverPreviewBox,
+    fileInput: dom.bookCoverFileInput,
+    dialogEl: dom.bookModalDialog,
+    onClearPending: clearPendingBookUpload,
+    onUpdatePreview: (url) => updateImagePreview(dom.bookCoverPreviewImg, dom.bookCoverPlaceholder, url),
+    onFile: (file) => handleUploadFile(file, "books")
+  });
+
   document.addEventListener("paste", (e) => {
     const targetSection = !dom.gameModal.hidden
       ? "games"
       : !dom.movieModal.hidden
         ? "movies"
-        : (!dom.musicModal.hidden ? "music" : null);
+        : !dom.musicModal.hidden
+          ? "music"
+          : (dom.bookModal && !dom.bookModal.hidden ? "books" : null);
     if (!targetSection) return;
     const items = e.clipboardData ? e.clipboardData.items : null;
     if (!items) return;
@@ -787,7 +876,7 @@ function bindEvents() {
   });
 
   document.getElementById("resetDemoBtn").addEventListener("click", () => {
-    if (currentSection === "music" || currentSection === "notes") {
+    if (currentSection === "music" || currentSection === "books" || currentSection === "notes") {
       showToast("Для этого раздела стартовых примеров нет.");
       return;
     }
@@ -807,7 +896,7 @@ function bindEvents() {
   });
 
   document.getElementById("clearAllBtn").addEventListener("click", () => {
-    const label = currentSection === "movies" ? "Фильмы и сериалы" : currentSection === "music" ? "Музыка" : currentSection === "notes" ? "Заметки" : "Игры";
+    const label = currentSection === "movies" ? "Фильмы и сериалы" : currentSection === "music" ? "Музыка" : currentSection === "books" ? "Книги" : currentSection === "notes" ? "Заметки" : "Игры";
     openConfirmModal(
       `Очистить раздел «${label}»?`,
       "Все записи, отзывы и загруженные изображения этого раздела будут удалены.",
@@ -849,6 +938,9 @@ function getModeItems() {
       ? activeM
       : activeM.filter((m) => m.folderId === currentMusicFolder);
   }
+  if (currentSection === "books") {
+    return getActiveBooks();
+  }
   if (currentSection === "notes") {
     return getActiveNotes();
   }
@@ -860,14 +952,22 @@ function getModeItems() {
 
 function validateSortForCurrentMode() {
   if (currentSection === "games") {
-    if (currentSort === "year_desc" || currentSort === "year_asc") {
+    if (["year_desc", "year_asc", "pages_desc", "pages_asc"].includes(currentSort)) {
       currentSort = "newest";
     }
     if (currentGameMode === "session" && (currentSort === "hours_desc" || currentSort === "hours_asc")) {
       currentSort = "newest";
     }
+  } else if (currentSection === "movies") {
+    if (["hours_desc", "hours_asc", "pages_desc", "pages_asc"].includes(currentSort)) {
+      currentSort = "newest";
+    }
+  } else if (currentSection === "books") {
+    if (currentSort === "hours_desc" || currentSort === "hours_asc") {
+      currentSort = "newest";
+    }
   } else if (currentSection === "music") {
-    if (currentSort === "hours_desc" || currentSort === "hours_asc" || currentSort === "year_desc" || currentSort === "year_asc") {
+    if (["hours_desc", "hours_asc", "year_desc", "year_asc", "pages_desc", "pages_asc"].includes(currentSort)) {
       currentSort = "newest";
     }
   } else if (currentSection === "notes") {
@@ -886,7 +986,7 @@ function setCurrentSort(sortVal) {
 }
 
 function setCurrentSection(section) {
-  const next = section === "movies" ? "movies" : section === "music" ? "music" : section === "notes" ? "notes" : "games";
+  const next = ["movies", "music", "books", "notes"].includes(section) ? section : "games";
   if (currentSection === next) return;
   if (currentSection === "notes" && typeof flushNoteAutosave === "function") {
     flushNoteAutosave();
@@ -895,6 +995,7 @@ function setCurrentSection(section) {
   settings.lastSection = next;
   currentFilter = "all";
   currentPlatform = "all";
+  currentBookAuthor = "all";
   currentMovieYear = "all";
   currentGenre = "all";
   currentUniverse = "all";
@@ -964,6 +1065,15 @@ function renderStatsSummary() {
     return;
   }
 
+  if (currentSection === "books") {
+    const activeB = getActiveBooks();
+    const readCount = activeB.filter((b) => b.status === "completed").length;
+    const readingCount = activeB.filter((b) => b.status === "reading").length;
+    const pagesSum = Math.round(activeB.reduce((sum, b) => sum + (b.status === "completed" ? (Number(b.totalPages) || Number(b.currentPage) || 0) : (Number(b.currentPage) || 0)), 0));
+    dom.statsSummary.textContent = `${pluralizeRussian(activeB.length, "книга", "книги", "книг")} • ${readCount} прочит. • ${readingCount} читаю • ${pagesSum} стр.`;
+    return;
+  }
+
   if (currentSection === "notes") {
     const activeN = getActiveNotes();
     const pinnedCount = activeN.filter((n) => n.pinned).length;
@@ -987,6 +1097,9 @@ function renderSidebarState() {
   if (dom.sidebarMusicCount) {
     dom.sidebarMusicCount.textContent = String(getActiveMusic().length);
   }
+  if (dom.sidebarBooksCount) {
+    dom.sidebarBooksCount.textContent = String(getActiveBooks().length);
+  }
   if (dom.sidebarNotesCount) {
     dom.sidebarNotesCount.textContent = String(getActiveNotes().length);
   }
@@ -1001,6 +1114,8 @@ function renderSidebarState() {
     dom.openAddLabel.textContent = currentMovieMode === "series" ? "Добавить сериал" : "Добавить фильм";
   } else if (currentSection === "music") {
     dom.openAddLabel.textContent = "Добавить исполнителя";
+  } else if (currentSection === "books") {
+    dom.openAddLabel.textContent = "Добавить книгу";
   } else if (currentSection === "notes") {
     dom.openAddLabel.textContent = "Добавить заметку";
   } else {
@@ -1011,8 +1126,9 @@ function renderSidebarState() {
 function renderModeSwitchers() {
   const isMovies = currentSection === "movies";
   const isMusic = currentSection === "music";
+  const isBooks = currentSection === "books";
   const isNotes = currentSection === "notes";
-  dom.gameModeSwitcher.hidden = isMovies || isMusic || isNotes;
+  dom.gameModeSwitcher.hidden = isMovies || isMusic || isBooks || isNotes;
   dom.movieModeSwitcher.hidden = !isMovies;
   dom.musicFolderBar.hidden = !isMusic;
   if (dom.notesWorkspace) dom.notesWorkspace.hidden = !isNotes;
@@ -1020,7 +1136,7 @@ function renderModeSwitchers() {
   if (dom.itemsContainer) dom.itemsContainer.hidden = isNotes;
   document.body.classList.toggle("is-notes-section", isNotes);
 
-  if (isNotes) {
+  if (isNotes || isBooks) {
     return;
   } else if (isMusic) {
     renderMusicFolderBar();
@@ -1052,30 +1168,37 @@ function renderModeSwitchers() {
 function renderModeControls() {
   const isMovies = currentSection === "movies";
   const isMusic = currentSection === "music";
+  const isBooks = currentSection === "books";
   const isNotes = currentSection === "notes";
   const isGamesSession = currentSection === "games" && currentGameMode === "session";
 
   dom.statusTabs.hidden = isGamesSession || isMusic || isNotes;
-  dom.platformFilterSelect.hidden = isMovies || isMusic || isNotes;
+  dom.platformFilterSelect.hidden = isMovies || isMusic || isBooks || isNotes;
+  if (dom.bookAuthorFilterSelect) dom.bookAuthorFilterSelect.hidden = !isBooks;
   dom.movieYearFilterSelect.hidden = !isMovies;
   dom.extraFilterSelect.hidden = isNotes;
   dom.randomItemBtn.hidden = isNotes;
   dom.viewSwitchGroup.hidden = isNotes;
   dom.searchInput.placeholder = isNotes
     ? "Поиск по заголовку, тексту или тегу (/)..."
-    : "Поиск по названию, жанру или отзыву (/)...";
+    : isBooks
+      ? "Поиск по названию, автору, жанру или отзыву (/)..."
+      : "Поиск по названию, жанру или отзыву (/)...";
 
   dom.sortSelect.querySelectorAll("[data-games-story-only]").forEach((opt) => {
-    opt.hidden = isMovies || isMusic || isNotes || isGamesSession;
+    opt.hidden = isMovies || isMusic || isBooks || isNotes || isGamesSession;
   });
   dom.sortSelect.querySelectorAll("[data-movies-only]").forEach((opt) => {
-    opt.hidden = !isMovies;
+    opt.hidden = !isMovies && !isBooks;
+  });
+  dom.sortSelect.querySelectorAll("[data-books-only]").forEach((opt) => {
+    opt.hidden = !isBooks;
   });
   dom.sortSelect.querySelectorAll("[data-has-rating]").forEach((opt) => {
     opt.hidden = isNotes;
   });
   dom.extraFilterSelect.querySelectorAll("[data-games-story-only]").forEach((opt) => {
-    opt.hidden = isMovies || isMusic || isNotes || isGamesSession;
+    opt.hidden = isMovies || isMusic || isBooks || isNotes || isGamesSession;
   });
 }
 
@@ -1096,8 +1219,9 @@ function renderTabs() {
   if (currentSection === "music" || currentSection === "notes" || (currentSection === "games" && currentGameMode === "session")) return;
 
   const isMovies = currentSection === "movies";
-  const order = isMovies ? MOVIE_STATUS_ORDER : STATUS_ORDER;
-  const meta = isMovies ? MOVIE_STATUS_META : STATUS_META;
+  const isBooks = currentSection === "books";
+  const order = isBooks ? BOOK_STATUS_ORDER : isMovies ? MOVIE_STATUS_ORDER : STATUS_ORDER;
+  const meta = isBooks ? BOOK_STATUS_META : isMovies ? MOVIE_STATUS_META : STATUS_META;
   const items = getModeItems();
 
   const counts = { all: items.length };
@@ -1147,6 +1271,17 @@ function renderDynamicFilterOptions() {
     const sortedYears = Array.from(years).sort((a, b) => b.localeCompare(a));
     if (currentMovieYear !== "all" && !years.has(currentMovieYear)) currentMovieYear = "all";
     fillSelectOptions(dom.movieYearFilterSelect, "Все годы", sortedYears, currentMovieYear);
+  } else if (currentSection === "books") {
+    const authors = new Set();
+    modeItems.forEach((b) => {
+      if (b.author && b.author.trim()) authors.add(b.author.trim());
+      parseGenres(b.genre).forEach((tag) => genres.add(tag));
+    });
+    const sortedAuthors = Array.from(authors).sort((a, b) => a.localeCompare(b, "ru"));
+    if (currentBookAuthor !== "all" && !authors.has(currentBookAuthor)) currentBookAuthor = "all";
+    if (dom.bookAuthorFilterSelect) {
+      fillSelectOptions(dom.bookAuthorFilterSelect, "Все авторы", sortedAuthors, currentBookAuthor);
+    }
   } else if (currentSection === "notes") {
     modeItems.forEach((n) => {
       parseGenres(n.tag).forEach((tag) => genres.add(tag));
@@ -1211,6 +1346,30 @@ function renderDynamicFilterOptions() {
     opt.value = g;
     dom.musicGenreSuggestions.appendChild(opt);
   });
+
+  if (dom.bookGenreSuggestions) {
+    const allBookGenres = new Set(POPULAR_BOOK_GENRES);
+    getActiveBooks().forEach((b) => parseGenres(b.genre).forEach((t) => allBookGenres.add(t)));
+    dom.bookGenreSuggestions.innerHTML = "";
+    allBookGenres.forEach((g) => {
+      const opt = document.createElement("option");
+      opt.value = g;
+      dom.bookGenreSuggestions.appendChild(opt);
+    });
+  }
+
+  if (dom.bookAuthorSuggestions) {
+    const allAuthors = new Set();
+    getActiveBooks().forEach((b) => {
+      if (b.author && b.author.trim()) allAuthors.add(b.author.trim());
+    });
+    dom.bookAuthorSuggestions.innerHTML = "";
+    Array.from(allAuthors).sort((a, b) => a.localeCompare(b, "ru")).forEach((a) => {
+      const opt = document.createElement("option");
+      opt.value = a;
+      dom.bookAuthorSuggestions.appendChild(opt);
+    });
+  }
 }
 
 function fillSelectOptions(selectEl, allLabel, items, selectedVal) {
@@ -1233,6 +1392,7 @@ function hasAnyActiveFilter() {
   return (
     (currentSection !== "music" && currentSection !== "notes" && !(currentSection === "games" && currentGameMode === "session") && currentFilter !== "all") ||
     (currentSection === "games" && currentPlatform !== "all") ||
+    (currentSection === "books" && currentBookAuthor !== "all") ||
     (currentSection === "movies" && currentMovieYear !== "all") ||
     currentGenre !== "all" ||
     (currentSection !== "notes" && currentUniverse !== "all") ||
@@ -1248,6 +1408,7 @@ function updateResetFiltersButton() {
 function resetAllFilters() {
   currentFilter = "all";
   currentPlatform = "all";
+  currentBookAuthor = "all";
   currentMovieYear = "all";
   currentGenre = "all";
   currentUniverse = "all";
@@ -1255,6 +1416,7 @@ function resetAllFilters() {
   currentSearch = "";
   dom.searchInput.value = "";
   dom.platformFilterSelect.value = "all";
+  if (dom.bookAuthorFilterSelect) dom.bookAuthorFilterSelect.value = "all";
   dom.movieYearFilterSelect.value = "all";
   dom.genreFilterSelect.value = "all";
   if (dom.universeFilterSelect) dom.universeFilterSelect.value = "all";
@@ -1266,10 +1428,12 @@ function resetAllFilters() {
 function getFilteredItems() {
   const isMovies = currentSection === "movies";
   const isMusic = currentSection === "music";
+  const isBooks = currentSection === "books";
   const isNotes = currentSection === "notes";
   return getModeItems()
-    .filter((item) => isMusic || isNotes || (!isMovies && currentGameMode === "session") || currentFilter === "all" || item.status === currentFilter)
-    .filter((item) => isMovies || isMusic || isNotes || currentPlatform === "all" || (item.platform || "").trim() === currentPlatform)
+    .filter((item) => isMusic || isNotes || (!isMovies && !isBooks && currentGameMode === "session") || currentFilter === "all" || item.status === currentFilter)
+    .filter((item) => isMovies || isMusic || isBooks || isNotes || currentPlatform === "all" || (item.platform || "").trim() === currentPlatform)
+    .filter((item) => !isBooks || currentBookAuthor === "all" || (item.author || "").trim() === currentBookAuthor)
     .filter((item) => !isMovies || currentMovieYear === "all" || String(item.releaseYear || "") === currentMovieYear)
     .filter((item) => currentGenre === "all" || parseGenres(isNotes ? item.tag : item.genre).includes(currentGenre))
     .filter((item) => isNotes || currentUniverse === "all" || String(item.universe || "").trim() === currentUniverse)
@@ -1285,7 +1449,7 @@ function getFilteredItems() {
       if ([item.universe, item.category].some(x => x?.toLowerCase().includes(currentSearch))) return true;
       const haystack = isNotes
         ? `${item.title || ""} ${item.text || ""} ${item.tag || ""}`.toLowerCase()
-        : `${item.title} ${item.review || ""} ${item.platform || ""} ${item.genre || ""} ${item.releaseYear || ""} ${item.era || ""}`.toLowerCase();
+        : `${item.title} ${item.author || ""} ${item.review || ""} ${item.platform || ""} ${item.genre || ""} ${item.releaseYear || ""} ${item.era || ""}`.toLowerCase();
       return haystack.includes(currentSearch);
     })
     .sort((a, b) => {
@@ -1303,6 +1467,14 @@ function getFilteredItems() {
       }
       if (currentSort === "hours_asc") {
         return (Number(a.hours) || 0) - (Number(b.hours) || 0) || toTimestampMs(b.createdAt) - toTimestampMs(a.createdAt);
+      }
+      if (currentSort === "pages_desc") {
+        return (Number(b.totalPages) || Number(b.currentPage) || 0) - (Number(a.totalPages) || Number(a.currentPage) || 0) || toTimestampMs(b.createdAt) - toTimestampMs(a.createdAt);
+      }
+      if (currentSort === "pages_asc") {
+        const ap = Number(a.totalPages) || Number(a.currentPage) || 999999;
+        const bp = Number(b.totalPages) || Number(b.currentPage) || 999999;
+        return ap - bp || toTimestampMs(b.createdAt) - toTimestampMs(a.createdAt);
       }
       if (currentSort === "year_desc") {
         return (Number(b.releaseYear) || 0) - (Number(a.releaseYear) || 0) || toTimestampMs(b.createdAt) - toTimestampMs(a.createdAt);
@@ -1341,6 +1513,13 @@ async function handleCopyFilteredList() {
       const folderName = getMusicFolderName(item.folderId);
       const folderPart = folderName ? ` • ${folderName}` : "";
       return `${item.title}${eraPart} — ${ratingPart}${folderPart}`;
+    }
+    if (currentSection === "books") {
+      const authorPart = item.author ? ` — ${item.author}` : "";
+      const yearPart = item.releaseYear ? ` (${item.releaseYear})` : "";
+      const statusLabel = BOOK_STATUS_META[item.status] ? BOOK_STATUS_META[item.status].label : item.status;
+      const pagesPart = formatBookPages(item) ? ` • ${formatBookPages(item)}` : "";
+      return `${item.title}${authorPart}${yearPart} — ${ratingPart} — ${statusLabel}${pagesPart}`;
     }
     if (currentSection === "movies") {
       const yearPart = item.releaseYear ? ` (${item.releaseYear})` : "";
@@ -1418,18 +1597,22 @@ function openRandomModal(avoidRepeat = false) {
 
   const isMovies = currentSection === "movies";
   const isMusic = currentSection === "music";
+  const isBooks = currentSection === "books";
   const statusText = isMusic
     ? (getMusicFolderName(pick.folderId) || "Без папки")
-    : isMovies
-      ? MOVIE_STATUS_META[pick.status].label
-      : (isSessionGame(pick) ? "Сессионная" : STATUS_META[pick.status].label);
+    : isBooks
+      ? BOOK_STATUS_META[pick.status].label
+      : isMovies
+        ? MOVIE_STATUS_META[pick.status].label
+        : (isSessionGame(pick) ? "Сессионная" : STATUS_META[pick.status].label);
 
   const metaParts = [statusText];
+  if (isBooks && pick.author) metaParts.push(pick.author);
   if (isMusic && pick.era) metaParts.push(pick.era);
-  if (isMovies && pick.releaseYear) metaParts.push(String(pick.releaseYear));
-  if (!isMovies && !isMusic && pick.platform) metaParts.push(pick.platform);
+  if ((isMovies || isBooks) && pick.releaseYear) metaParts.push(String(pick.releaseYear));
+  if (!isMovies && !isMusic && !isBooks && pick.platform) metaParts.push(pick.platform);
   if (pick.genre) metaParts.push(pick.genre);
-  if (!isMovies && !isMusic && !isSessionGame(pick) && Number(pick.hours) > 0) metaParts.push(`${pick.hours} ч`);
+  if (!isMovies && !isMusic && !isBooks && !isSessionGame(pick) && Number(pick.hours) > 0) metaParts.push(`${pick.hours} ч`);
 
   const meta = document.createElement("p");
   meta.className = "random-meta";
@@ -1438,20 +1621,22 @@ function openRandomModal(avoidRepeat = false) {
   const actions = document.createElement("div");
   actions.className = "random-actions";
 
-  const activeStatus = isMovies ? "watching" : "playing";
-  if (!isMusic && (isMovies || !isSessionGame(pick)) && pick.status !== activeStatus) {
+  const activeStatus = isBooks ? "reading" : isMovies ? "watching" : "playing";
+  if (!isMusic && (isMovies || isBooks || !isSessionGame(pick)) && pick.status !== activeStatus) {
     const startBtn = document.createElement("button");
     startBtn.type = "button";
     startBtn.className = "btn btn-primary";
-    startBtn.textContent = isMovies ? "Начать смотреть" : "Начать играть";
+    startBtn.textContent = isBooks ? "Начать читать" : isMovies ? "Начать смотреть" : "Начать играть";
     startBtn.addEventListener("click", async () => {
-      if (isMovies) {
+      if (isBooks) {
+        await updateBookField(pick.id, { status: "reading" });
+      } else if (isMovies) {
         await updateMovieField(pick.id, { status: "watching" });
       } else {
         await updateGameField(pick.id, { status: "playing" });
       }
       closeRandomModal();
-      showToast(`«${pick.title}» теперь в «${isMovies ? "Смотрю" : "Играю"}»`);
+      showToast(`«${pick.title}» теперь в «${isBooks ? "Читаю" : isMovies ? "Смотрю" : "Играю"}»`);
     });
     actions.appendChild(startBtn);
   }
@@ -1650,7 +1835,9 @@ function renderItems() {
       ? (currentMovieMode === "series" ? "В разделе сериалов пока пусто." : "В разделе фильмов пока пусто.")
       : currentSection === "music"
         ? "В разделе музыки пока пусто."
-        : currentSection === "notes"
+        : currentSection === "books"
+          ? "В разделе книг пока пусто."
+          : currentSection === "notes"
           ? "Заметок пока нет — напиши первую в форме выше."
           : (currentGameMode === "session" ? "В разделе сессионных игр пока пусто." : "В разделе сюжетных игр пока пусто.");
     const msg = modeItems.length === 0 ? emptyLabel : "По текущему фильтру ничего не нашлось.";
@@ -1691,6 +1878,7 @@ function renderItems() {
 function buildItemCardElement(item) {
   if (currentSection === "movies") return buildMovieCardElement(item);
   if (currentSection === "music") return buildMusicCardElement(item);
+  if (currentSection === "books") return buildBookCardElement(item);
   if (currentSection === "notes") return buildNoteCardElement(item);
   return buildGameCardElement(item);
 }
@@ -1716,12 +1904,14 @@ function renderGridView(list) {
 function buildTableRowElement(item) {
   if (currentSection === "movies") return buildMovieTableRow(item);
   if (currentSection === "music") return buildMusicTableRow(item);
+  if (currentSection === "books") return buildBookTableRow(item);
   return buildGameTableRow(item);
 }
 
 function renderTableView(list) {
   const isMovies = currentSection === "movies";
   const isMusic = currentSection === "music";
+  const isBooks = currentSection === "books";
   const isGamesSession = currentSection === "games" && currentGameMode === "session";
   const isSeries = isMovies && currentMovieMode === "series";
 
@@ -1735,7 +1925,19 @@ function renderTableView(list) {
   const headRow = document.createElement("tr");
 
   let columns;
-  if (isMusic) {
+  if (isBooks) {
+    columns = [
+      { label: "Книга", asc: "title_asc", desc: "title_desc", defaultSort: "title_asc" },
+      { label: "Статус" },
+      { label: "Автор" },
+      { label: "Год", asc: "year_asc", desc: "year_desc", defaultSort: "year_desc" },
+      { label: "Страницы", asc: "pages_asc", desc: "pages_desc", defaultSort: "pages_desc" },
+      { label: "Жанр" },
+      { label: "Оценка", asc: "rating_asc", desc: "rating_desc", defaultSort: "rating_desc" },
+      { label: "Отзыв" },
+      { label: "", isAction: true }
+    ];
+  } else if (isMusic) {
     columns = [
       { label: "Исполнитель", asc: "title_asc", desc: "title_desc", defaultSort: "title_asc" },
       { label: "Папка" },
@@ -1825,11 +2027,12 @@ function refreshItemInUi(updated, patch, targetSection) {
 
   const isMovie = targetSection === true || targetSection === "movies";
   const isMusic = targetSection === "music";
+  const isBook = targetSection === "books";
   const isNotes = targetSection === "notes";
   const statusChangedOut = patch.status !== undefined &&
     !isMusic &&
     !isNotes &&
-    (isMovie || currentGameMode === "story") &&
+    (isMovie || isBook || currentGameMode === "story") &&
     currentFilter !== "all" &&
     updated.status !== currentFilter;
   const extraMismatch = !isNotes && currentExtraFilter === "unrated" && updated.rating > 0;
@@ -1837,6 +2040,7 @@ function refreshItemInUi(updated, patch, targetSection) {
     patch.pinned !== undefined ||
     (patch.rating !== undefined && (currentSort === "rating_desc" || currentSort === "rating_asc")) ||
     (patch.hours !== undefined && (currentSort === "hours_desc" || currentSort === "hours_asc")) ||
+    ((patch.totalPages !== undefined || patch.currentPage !== undefined) && (currentSort === "pages_desc" || currentSort === "pages_asc")) ||
     (patch.releaseYear !== undefined && (currentSort === "year_desc" || currentSort === "year_asc")) ||
     (patch.title !== undefined && (currentSort === "title_asc" || currentSort === "title_desc"));
 
@@ -1879,17 +2083,23 @@ function renderQuickGenreChips(section) {
     ? dom.movieGenreInput
     : section === "music"
       ? dom.musicGenreInput
-      : dom.gameGenreInput;
+      : section === "books"
+        ? dom.bookGenreInput
+        : dom.gameGenreInput;
   const chipsEl = section === "movies"
     ? dom.movieGenreQuickTags
     : section === "music"
       ? dom.musicGenreQuickTags
-      : dom.genreQuickTags;
+      : section === "books"
+        ? dom.bookGenreQuickTags
+        : dom.genreQuickTags;
   const source = section === "movies"
     ? POPULAR_MOVIE_GENRES
     : section === "music"
       ? POPULAR_MUSIC_GENRES
-      : POPULAR_GENRES;
+      : section === "books"
+        ? POPULAR_BOOK_GENRES
+        : POPULAR_GENRES;
 
   const activeTags = new Set(parseGenres(inputEl.value));
   chipsEl.innerHTML = "";
@@ -1920,6 +2130,8 @@ function openActiveAddModal(id) {
     openMovieModal(id);
   } else if (currentSection === "music") {
     openMusicModal(id);
+  } else if (currentSection === "books") {
+    openBookModal(id);
   } else if (currentSection === "notes") {
     if (id) selectNote(id);
     else createNewNoteAndEdit();

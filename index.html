@@ -77,6 +77,13 @@
               </span>
               <span class="mode-count" id="sidebarMusicCount">0</span>
             </button>
+            <button class="sidebar-nav-btn" type="button" data-section="books">
+              <span class="sidebar-item-label">
+                <svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h6a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h7z"/></svg>
+                <span>Книги</span>
+              </span>
+              <span class="mode-count" id="sidebarBooksCount">0</span>
+            </button>
             <button class="sidebar-nav-btn" type="button" data-section="notes">
               <span class="sidebar-item-label">
                 <svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
@@ -99,7 +106,7 @@
           <button class="sidebar-toggle-row" id="postersToggleBtn" type="button" role="switch" aria-checked="false">
             <span class="sidebar-item-label">
               <svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="9.5" cy="9.5" r="1.5"/><path d="M20 15l-4.5-4.5L7 19"/></svg>
-              <span>Постеры в кино</span>
+              <span>Только обложки</span>
             </span>
             <span class="switch-pill" aria-hidden="true"><span class="switch-thumb"></span></span>
           </button>
@@ -343,6 +350,10 @@
             <option value="all">Все платформы</option>
           </select>
 
+          <select id="bookAuthorFilterSelect" aria-label="Фильтр по автору" hidden>
+            <option value="all">Все авторы</option>
+          </select>
+
           <select id="movieYearFilterSelect" aria-label="Фильтр по году выхода" hidden>
             <option value="all">Все годы</option>
           </select>
@@ -370,6 +381,8 @@
             <option value="hours_asc" data-games-story-only="1">По часам (возр.)</option>
             <option value="year_desc" data-movies-only="1">По году (новые)</option>
             <option value="year_asc" data-movies-only="1">По году (старые)</option>
+            <option value="pages_desc" data-books-only="1">По страницам (убыв.)</option>
+            <option value="pages_asc" data-books-only="1">По страницам (возр.)</option>
             <option value="title_asc">По названию (А–Я)</option>
             <option value="title_desc">По названию (Я–А)</option>
           </select>
@@ -415,10 +428,11 @@
               required
               placeholder="Например, Mordhau, The Witcher 3, League of Legends..."
              autocomplete="off">
-            <button class="btn btn-secondary" id="searchCoverBtn" type="button">Обложка и данные</button>
+            <button class="btn btn-secondary" id="fillGameMetaBtn" type="button">Заполнить по названию</button>
+            <button class="btn btn-ghost" id="searchCoverBtn" type="button">Найти обложку</button>
           </div>
           <p class="field-hint" id="coverSearchStatus">
-            Нажми «Обложка и данные» (поиск по базе игр), вставь ссылку, перетащи файл или нажми Ctrl+V.
+            «Заполнить по названию» подтянет жанр, франшизу и ссылку. «Найти обложку» — выбор картинки (или Ctrl+V).
           </p>
         </div>
 
@@ -592,10 +606,11 @@
               required
               placeholder="Например, Интерстеллар, Аркейн, Дюна..."
              autocomplete="off">
-            <button class="btn btn-secondary" id="searchPosterBtn" type="button">Постер и данные</button>
+            <button class="btn btn-secondary" id="fillMovieMetaBtn" type="button">Заполнить по названию</button>
+            <button class="btn btn-ghost" id="searchPosterBtn" type="button">Найти обложку</button>
           </div>
           <p class="field-hint" id="posterSearchStatus">
-            Нажми «Найти постер», вставь ссылку, перетащи файл или нажми Ctrl+V.
+            «Заполнить по названию» подтянет год, жанры, франшизу и ссылку. «Найти обложку» — выбор постера (или Ctrl+V).
           </p>
         </div>
 
@@ -749,10 +764,11 @@
           <label for="musicTitleInput">Исполнитель или группа</label>
           <div class="input-with-btn">
             <input id="musicTitleInput" type="text" required placeholder="Например: Radiohead" autocomplete="off">
-            <button class="btn btn-secondary" id="searchMusicCoverBtn" type="button">Обложка и данные</button>
+            <button class="btn btn-secondary" id="fillMusicMetaBtn" type="button">Заполнить по названию</button>
+            <button class="btn btn-ghost" id="searchMusicCoverBtn" type="button">Найти обложку</button>
           </div>
           <p class="field-hint" id="musicCoverSearchStatus">
-            Нажми «Обложка и данные», вставь ссылку, перетащи файл или нажми Ctrl+V.
+            «Заполнить по названию» подтянет год, жанр, франшизу и ссылку. «Найти обложку» — выбор картинки (или Ctrl+V).
           </p>
           <div class="cover-search-links" id="musicCoverSearchLinks" hidden></div>
           <div class="cover-results" id="musicCoverResults" hidden></div>
@@ -874,6 +890,177 @@
         <div class="modal-footer">
           <div class="modal-footer-right">
             <button class="btn btn-ghost" id="cancelMusicFolderBtn" type="button">Отмена</button>
+            <button class="btn btn-primary" type="submit">Сохранить</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="bookModal" hidden>
+    <div class="modal" id="bookModalDialog" role="dialog" aria-modal="true" aria-labelledby="bookModalTitle">
+      <div class="modal-header">
+        <h2 id="bookModalTitle">Добавить книгу</h2>
+        <button class="icon-close" id="closeBookModalBtn" type="button" aria-label="Закрыть">&times;</button>
+      </div>
+
+      <form id="bookForm" class="modal-body" autocomplete="off">
+        <input id="bookIdInput" type="hidden">
+
+        <div class="field">
+          <label for="bookTitleInput">Название книги</label>
+          <div class="input-with-btn">
+            <input
+              id="bookTitleInput"
+              type="text"
+              required
+              placeholder="Например, Дюна, Ведьмак, 1984..."
+              autocomplete="off">
+            <button class="btn btn-secondary" id="fillBookMetaBtn" type="button">Заполнить по названию</button>
+            <button class="btn btn-ghost" id="searchBookCoverBtn" type="button">Найти обложку</button>
+          </div>
+          <p class="field-hint" id="bookCoverSearchStatus">
+            «Заполнить по названию» подтянет автора, год, страницы, жанр и франшизу. «Найти обложку» — выбор картинки (или Ctrl+V).
+          </p>
+        </div>
+
+        <div class="cover-results" id="bookCoverResults" hidden></div>
+        <div class="cover-search-links" id="bookCoverSearchLinks" hidden></div>
+
+        <div class="cover-editor">
+          <div class="cover-dropzone" id="bookCoverPreviewBox" tabindex="0" role="button" aria-label="Загрузить обложку с компьютера">
+            <img id="bookCoverPreviewImg" alt="Предпросмотр обложки" hidden>
+            <div class="cover-placeholder" id="bookCoverPlaceholder">
+              <span>Нет обложки</span>
+              <small>Перетащи картинку, нажми Enter или Ctrl+V</small>
+            </div>
+          </div>
+
+          <div class="cover-inputs">
+            <div class="field">
+              <label for="bookCoverUrlInput">Ссылка на обложку (URL)</label>
+              <input id="bookCoverUrlInput" type="url" placeholder="https://..." autocomplete="off" spellcheck="false">
+            </div>
+
+            <div class="cover-file-actions">
+              <label class="btn btn-secondary file-label" for="bookCoverFileInput">Загрузить с ПК</label>
+              <input id="bookCoverFileInput" type="file" accept="image/*" hidden>
+              <button class="btn btn-ghost" id="clearBookCoverBtn" type="button">Убрать</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="fields-row">
+          <div class="field">
+            <label for="bookAuthorInput">Автор</label>
+            <input id="bookAuthorInput" type="text" list="bookAuthorSuggestions" placeholder="Фрэнк Герберт, Анджей Сапковский..." autocomplete="off">
+            <datalist id="bookAuthorSuggestions"></datalist>
+          </div>
+
+          <div class="field">
+            <label for="bookYearInput">Год выпуска</label>
+            <input id="bookYearInput" type="number" min="1000" max="2100" step="1" placeholder="1965" autocomplete="off">
+          </div>
+        </div>
+
+        <div class="fields-row">
+          <div class="field">
+            <label for="bookStatusSelect">Статус</label>
+            <select id="bookStatusSelect">
+              <option value="reading">Читаю</option>
+              <option value="completed" selected>Прочитал</option>
+              <option value="planned">В планах</option>
+              <option value="paused">На паузе</option>
+              <option value="waiting">Жду продолжения</option>
+              <option value="dropped">Дропнул</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="bookCategorySelect">Категория</label>
+            <select id="bookCategorySelect">
+              <option value="">Обычная</option>
+              <option>Художественная</option>
+              <option>Нон-фикшн</option>
+              <option>Манга</option>
+              <option>Комикс</option>
+              <option>Биография</option>
+              <option>Научпоп</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="fields-row">
+          <div class="field">
+            <label for="bookCurrentPageInput">Текущая страница</label>
+            <input id="bookCurrentPageInput" type="number" min="0" max="99999" step="1" placeholder="0" autocomplete="off">
+          </div>
+
+          <div class="field">
+            <label for="bookTotalPagesInput">Всего страниц</label>
+            <input id="bookTotalPagesInput" type="number" min="0" max="99999" step="1" placeholder="0" autocomplete="off">
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="bookUniverse">Франшиза</label>
+          <input id="bookUniverse" type="text" list="worldNames" placeholder="Например: Ведьмак, Дюна (необязательно)" autocomplete="off">
+          <div class="genre-chips" id="bookUniverseChips"></div>
+        </div>
+
+        <div class="field">
+          <label for="bookGenreInput">Жанры / теги (через запятую)</label>
+          <input
+            id="bookGenreInput"
+            type="text"
+            list="bookGenreSuggestions"
+            placeholder="Фантастика, Фэнтези, Драма..."
+            autocomplete="off">
+          <datalist id="bookGenreSuggestions"></datalist>
+          <div class="genre-chips" id="bookGenreQuickTags"></div>
+        </div>
+
+        <div class="field">
+          <label for="bookLinkInput">Ссылка (LiveLib, Goodreads, Litres)</label>
+          <input id="bookLinkInput" type="url" placeholder="https://www.livelib.ru/..." autocomplete="off" spellcheck="false">
+        </div>
+
+        <div class="field">
+          <div class="rating-field-header">
+            <span class="field-label">Оценка (шкала 1–10 с шагом 0.5)</span>
+            <span class="rating-label-value" id="bookRatingTextLabel">Без оценки</span>
+          </div>
+          <div class="modal-rating-controls">
+            <div id="bookModalRatingWidget"></div>
+            <div class="rating-stepper">
+              <button class="btn btn-ghost btn-compact" id="bookRatingMinusBtn" type="button" aria-label="Уменьшить оценку на 0.5">−0.5</button>
+              <input
+                id="bookModalRatingInput"
+                type="number"
+                min="0"
+                max="10"
+                step="0.5"
+                placeholder="0–10"
+                aria-label="Оценка числом"
+                autocomplete="off">
+              <button class="btn btn-ghost btn-compact" id="bookRatingPlusBtn" type="button" aria-label="Увеличить оценку на 0.5">+0.5</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="bookReviewInput">Короткий отзыв или заметки</label>
+          <textarea
+            id="bookReviewInput"
+            rows="4"
+            placeholder="Впечатления, герои, атмосфера... (Ctrl+Enter — сохранить)"
+            autocomplete="off"></textarea>
+        </div>
+
+        <div class="modal-footer">
+          <button class="btn btn-danger" id="deleteBookBtn" type="button" hidden>Удалить</button>
+          <div class="modal-footer-right">
+            <button class="btn btn-ghost" id="cancelBookBtn" type="button">Отмена</button>
             <button class="btn btn-primary" type="submit">Сохранить</button>
           </div>
         </div>
@@ -1134,6 +1321,7 @@ Disco Elysium"
   <script src="games.js" defer></script>
   <script src="movies.js" defer></script>
   <script src="music.js" defer></script>
+  <script src="books.js" defer></script>
   <script src="notes.js" defer></script>
   <script src="backup.js" defer></script>
   <script src="sync.js" defer></script>

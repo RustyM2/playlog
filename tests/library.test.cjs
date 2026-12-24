@@ -12,7 +12,7 @@ for (const name of ["data","storage","library","explore","backup","sync"]) {
 test("Частичный импорт не меняет игры",async()=>{
   const original = [{id:"g",title:"Game"}];
   Object.assign(context,{
-    games:original, movies:[], music:[], notes:[], dom:{importFileSummary:{}},
+    games:original, movies:[], music:[], books:[], notes:[], dom:{importFileSummary:{}},
     FileReader:class { readAsText(file){this.result=file;this.onload();} },
     openModalWithFocus(){}, closeModalAndRestoreFocus(){}, renderAll(){}, showToast(){},
     closeSettingsModal(){}, saveSnapshot:async()=>true, persistLibrary:async()=>true
@@ -57,8 +57,8 @@ test("Транзакция сохраняет параллельные изме�
     })
   };
   await context.commitCloudLibrary({},api,"test",{
-    games:[{id:"local",title:"Mine"}],music:[],movies:[],notes:[],musicFolders:[]
+    games:[{id:"local",title:"Mine"}],music:[],movies:[],books:[],notes:[],musicFolders:[]
   });
   assert.equal(writes.games.items.length,2);
-  assert.equal(Object.keys(writes).length,5);
+  assert.equal(Object.keys(writes).length,6);
 });

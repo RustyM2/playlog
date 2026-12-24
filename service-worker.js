@@ -1,4 +1,4 @@
-const CACHE_NAME = "playlog-shell-v14";
+const CACHE_NAME = "playlog-shell-v15";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -9,6 +9,7 @@ const APP_SHELL = [
   "./games.js",
   "./movies.js",
   "./music.js",
+  "./books.js",
   "./notes.js",
   "./backup.js",
   "./sync.js",

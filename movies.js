@@ -422,7 +422,11 @@ async function handleSearchMoviePosters() {
             const art = item.artworkUrl100 || "";
             if (art) {
               const hiRes = art.replace("100x100bb", "600x600bb");
-              pushCandidate(hiRes, item.trackName || item.collectionName || query, {year: item.releaseDate?.slice(0,4), genre: item.primaryGenreName, link: item.trackViewUrl || item.collectionViewUrl});
+              pushCandidate(hiRes, item.trackName || item.collectionName || query, {
+                year: item.releaseDate?.slice(0, 4) || "",
+                genre: item.primaryGenreName ? translateGenresToRu(item.primaryGenreName, "movies") : "",
+                link: item.trackViewUrl || item.collectionViewUrl || ""
+              });
             }
           });
         })
@@ -439,7 +443,11 @@ async function handleSearchMoviePosters() {
             data.results.slice(0, 6).forEach((item) => {
               const imgPath = item.backdrop_path || item.poster_path;
               if (imgPath) {
-                pushCandidate(`https://image.tmdb.org/t/p/w780${imgPath}`, item.title || item.name || query, {year: (item.release_date || item.first_air_date)?.slice(0,4), link: "https://www.themoviedb.org/" + (isSeries ? "tv/" : "movie/") + item.id});
+                pushCandidate(`https://image.tmdb.org/t/p/w780${imgPath}`, item.title || item.name || query, {
+                  year: (item.release_date || item.first_air_date)?.slice(0, 4) || "",
+                  genre: Array.isArray(item.genre_ids) ? translateGenresToRu(item.genre_ids, "movies") : "",
+                  link: `https://www.themoviedb.org/${isSeries ? "tv/" : "movie/"}${item.id}`
+                });
               }
             });
           })
@@ -454,8 +462,7 @@ async function handleSearchMoviePosters() {
       return;
     }
 
-    renderCandidatePicker(dom.posterResults, candidates, (url, candidate) => {
-      suggestInfo("movie", candidate);
+    renderCandidatePicker(dom.posterResults, candidates, (url) => {
       clearPendingMovieUpload();
       dom.posterUrlInput.value = url;
       dom.posterUrlInput.placeholder = "https://...";
@@ -464,7 +471,7 @@ async function handleSearchMoviePosters() {
     dom.posterSearchStatus.textContent = "Кликни на постер ниже (или вставь свой через Ctrl+V):";
   } finally {
     dom.searchPosterBtn.disabled = false;
-    dom.searchPosterBtn.textContent = "Найти постер";
+    dom.searchPosterBtn.textContent = "Найти обложку";
   }
 }
 

@@ -1,5 +1,5 @@
 const byId = id => document.getElementById(id);
-const sectionNames = {games:"Игры", movies:"Кино", music:"Музыка", notes:"Заметки"};
+const sectionNames = {games:"Игры", movies:"Кино", music:"Музыка", books:"Книги", notes:"Заметки"};
 
 function element(tag, text = "", cls = "") {
   const el = document.createElement(tag);
@@ -16,7 +16,7 @@ function action(label, handler, cls = "btn btn-secondary") {
 }
 
 function allEntries() {
-  return Object.entries({games,movies,music,notes}).flatMap(([section,list]) =>
+  return Object.entries({games,movies,music,books,notes}).flatMap(([section,list]) =>
     list.filter(i => !i.deletedAt).map(item => ({section,item})));
 }
 
@@ -34,8 +34,8 @@ function entryButton({section,item}, click) {
   const button = action("", click || (() => showRecord(section,item)), "entryLink");
   if (section !== "notes") button.append(createSafeCoverImg(resolveCoverDisplaySrc(item), item.title, "", section));
   const name = element("span",item.title || "Без названия");
-  const status = (section === "movies" ? MOVIE_STATUS_META : STATUS_META)[item.status]?.label;
-  name.append(element("small", [sectionNames[section],item.category,item.releaseYear,item.platform,
+  const status = (section === "movies" ? MOVIE_STATUS_META : section === "books" ? BOOK_STATUS_META : STATUS_META)[item.status]?.label;
+  name.append(element("small", [sectionNames[section],item.author,item.category,item.releaseYear,item.platform,
     isSessionGame(item) ? "Сессионная" : status,item.rating && item.rating+"/10"].filter(Boolean).join(" · ")));
   button.append(name);
   return button;
@@ -63,7 +63,7 @@ function searchEverywhere(query = "", insert = false) {
     const exact = entry => entry.item.title?.toLowerCase() === queryText;
     for (const entry of [...entries].sort((a,b)=>Number(exact(b))-Number(exact(a)))) {
       const x = entry.item;
-      const hay = [x.title,x.genre,x.review,x.text,x.tag,x.universe,x.platform,x.releaseYear,x.category,x.era].join(" ").toLowerCase();
+      const hay = [x.title,x.author,x.genre,x.review,x.text,x.tag,x.universe,x.platform,x.releaseYear,x.category,x.era].join(" ").toLowerCase();
       if (terms.every(t => hay.includes(t)) && (!insert || x.title)) {
         results.append(entryButton(entry, insert ? () => insertNoteText("[["+x.title+"]]") : null));
       }
@@ -93,17 +93,19 @@ function getFranchiseStats(name) {
   const gamesCount = entries.filter((e) => e.section === "games").length;
   const moviesCount = entries.filter((e) => e.section === "movies").length;
   const musicCount = entries.filter((e) => e.section === "music").length;
+  const booksCount = entries.filter((e) => e.section === "books").length;
   const covers = entries
     .filter((e) => e.section !== "notes")
     .map((e) => ({ src: resolveCoverDisplaySrc(e.item), title: e.item.title, section: e.section }))
     .slice(0, 3);
-  return { entries, trackable, completed, avg, gamesCount, moviesCount, musicCount, covers };
+  return { entries, trackable, completed, avg, gamesCount, moviesCount, musicCount, booksCount, covers };
 }
 
 function formatFranchiseCounts(stats) {
   const parts = [];
   if (stats.gamesCount) parts.push(`${stats.gamesCount} игр.`);
   if (stats.moviesCount) parts.push(`${stats.moviesCount} кино`);
+  if (stats.booksCount) parts.push(`${stats.booksCount} кн.`);
   if (stats.musicCount) parts.push(`${stats.musicCount} муз.`);
   return parts.join(" · ") || `${stats.entries.length} зап.`;
 }
@@ -138,11 +140,11 @@ function showUniverse(name) {
       const targetSec = currentSection === "notes" ? "games" : currentSection;
       if (targetSec !== currentSection) setCurrentSection(targetSec);
       openActiveAddModal(null);
-      const map = { games: "gameUniverse", movies: "movieUniverse", music: "musicUniverse" };
+      const map = { games: "gameUniverse", movies: "movieUniverse", music: "musicUniverse", books: "bookUniverse" };
       const input = byId(map[targetSec]);
       if (input) {
         input.value = cleanName;
-        renderUniverseChips(targetSec === "games" ? "game" : targetSec === "movies" ? "movie" : "music");
+        renderUniverseChips(targetSec === "games" ? "game" : targetSec === "movies" ? "movie" : targetSec === "books" ? "book" : "music");
       }
     }, "btn btn-primary"),
     action("Переименовать", async () => {
@@ -160,6 +162,7 @@ function showUniverse(name) {
 
   group(box, "Игры", stats.entries.filter((e) => e.section === "games"));
   group(box, "Фильмы и сериалы", stats.entries.filter((e) => e.section === "movies"));
+  group(box, "Книги", stats.entries.filter((e) => e.section === "books"));
   group(box, "Музыка", stats.entries.filter((e) => e.section === "music"));
 
   const linkedNotes = allEntries().filter(
@@ -190,6 +193,7 @@ async function renameFranchiseEverywhere(oldName, newName) {
   await patchList("games", games);
   await patchList("movies", movies);
   await patchList("music", music);
+  await patchList("books", books);
   if (typeof currentUniverse === "string" && currentUniverse === oldName) {
     currentUniverse = newName;
   }
@@ -213,11 +217,11 @@ function showRecord(section, item) {
     hero.append(bg);
   }
   const inner = element("div", "", "record-hero-inner");
-  const coverClass = section === "movies" ? "record-hero-cover is-poster" : section === "music" ? "record-hero-cover is-square" : "record-hero-cover";
+  const coverClass = (section === "movies" || section === "books") ? "record-hero-cover is-poster" : section === "music" ? "record-hero-cover is-square" : "record-hero-cover";
   inner.append(createSafeCoverImg(coverSrc, item.title, coverClass, section));
 
   const info = element("div", "", "record-hero-info");
-  const status = (section === "movies" ? MOVIE_STATUS_META : STATUS_META)[item.status]?.label;
+  const status = (section === "movies" ? MOVIE_STATUS_META : section === "books" ? BOOK_STATUS_META : STATUS_META)[item.status]?.label;
   const badges = element("div", "", "record-badges");
   const pushBadge = (text, cls = "") => {
     if (!text) return;
@@ -225,10 +229,15 @@ function showRecord(section, item) {
   };
   pushBadge(isSessionGame(item) ? "Сессионная" : status, "is-accent");
   pushBadge(item.category || sectionNames[section]);
+  if (item.author) pushBadge(item.author);
   if (item.releaseYear) pushBadge(String(item.releaseYear));
   if (item.era) pushBadge(item.era);
   if (item.platform) pushBadge(item.platform);
   if (item.hours) pushBadge(`${item.hours} ч`);
+  if (section === "books" && typeof formatBookPages === "function") {
+    const pagesLabel = formatBookPages(item);
+    if (pagesLabel) pushBadge(pagesLabel);
+  }
   if (item.platinum) pushBadge("100% / Платина", "is-gold");
   info.append(badges);
 
@@ -247,7 +256,7 @@ function showRecord(section, item) {
   const actions = element("div", "", "record-actions");
   actions.append(action("Изменить", () => {
     byId("explore").close();
-    ({ games: openGameModal, movies: openMovieModal, music: openMusicModal })[section](item.id);
+    ({ games: openGameModal, movies: openMovieModal, music: openMusicModal, books: openBookModal })[section](item.id);
   }, "btn btn-primary"));
   if (isSafeExternalUrl(item.link || "")) {
     actions.append(action("Открыть ↗", () => window.open(item.link, "_blank", "noopener")));
@@ -377,7 +386,7 @@ function overview() {
   }
 
   group(box, "Пора открыть капсулу", all.filter((e) => e.item.remindAt && Date.parse(e.item.remindAt) <= Date.now()));
-  group(box, "Сейчас в процессе", all.filter((e) => !isSessionGame(e.item) && ["watching", "playing"].includes(e.item.status)));
+  group(box, "Сейчас в процессе", all.filter((e) => !isSessionGame(e.item) && ["watching", "playing", "reading"].includes(e.item.status)));
   group(box, "Жду выхода", all.filter((e) => e.item.status === "waiting"));
   group(box, "Недавно изменено", all.slice(0, 6));
 }
@@ -441,21 +450,511 @@ function editSeasons(list) {
   byId("addSeason").disabled = seasons.length>=99;
 }
 
-function suggestInfo(type,{label,url,info={}}) {
-  byId(type+"Suggestion")?.remove();
-  const steam = url.match(/apps\/(\d+)\//);
-  const values = {Title:info.artist || label, Genre:info.genre, Year:info.year,
-    Link:info.link || (steam && "https://store.steampowered.com/app/"+steam[1]+"/")};
-  const btn = action("Заполнить по обложке · "+values.Title,()=>{
-    for (const [key,value] of Object.entries(values)) {
-      const input = dom[type+key+"Input"];
-      if (value && input && (!input.value || key==="Title")) input.value = value;
+const TMDB_GENRE_MAP = {
+  28: "Боевик", 12: "Приключения", 16: "Мультфильм", 35: "Комедия",
+  80: "Криминал", 99: "Документальное", 18: "Драма", 10751: "Семейный",
+  14: "Фэнтези", 36: "История", 27: "Хоррор", 10402: "Музыка",
+  9648: "Детектив", 10749: "Мелодрама", 878: "Фантастика", 10770: "Телефильм",
+  53: "Триллер", 10752: "Военный", 37: "Вестерн", 10759: "Боевик",
+  10762: "Детский", 10763: "Новости", 10764: "Реалити", 10765: "Фантастика",
+  10766: "Мелодрама", 10767: "Ток-шоу", 10768: "Военный"
+};
+
+const GENRE_TRANSLATIONS_RU = {
+  "action": "Экшен",
+  "action & adventure": "Боевик, Приключения",
+  "adventure": "Приключения",
+  "animation": "Мультфильм",
+  "anime": "Аниме",
+  "biography": "Биография",
+  "biography & autobiography": "Биография",
+  "blues": "Блюз",
+  "classic": "Классика",
+  "classical": "Классика",
+  "classics": "Классика",
+  "comedy": "Комедия",
+  "comics": "Комикс",
+  "comics & graphic novels": "Комикс",
+  "crime": "Криминал",
+  "detective": "Детектив",
+  "documentary": "Документальное",
+  "drama": "Драма",
+  "electronic": "Электроника",
+  "electronica": "Электроника",
+  "family": "Семейный",
+  "fantasy": "Фэнтези",
+  "fiction": "Художественная",
+  "fighting": "Файтинг",
+  "folk": "Фолк",
+  "hip-hop": "Хип-хоп",
+  "hip-hop/rap": "Хип-хоп",
+  "rap": "Хип-хоп",
+  "historical": "История",
+  "history": "История",
+  "horror": "Хоррор",
+  "indie": "Инди",
+  "alternative": "Инди",
+  "jazz": "Джаз",
+  "kids": "Детский",
+  "manga": "Манга",
+  "massively multiplayer": "MMO",
+  "metal": "Метал",
+  "heavy metal": "Метал",
+  "hard rock": "Рок",
+  "mystery": "Детектив",
+  "nonfiction": "Нон-фикшн",
+  "non-fiction": "Нон-фикшн",
+  "platformer": "Платформер",
+  "pop": "Поп",
+  "psychology": "Психология",
+  "puzzle": "Головоломка",
+  "r&b/soul": "R&B",
+  "racing": "Гонки",
+  "rock": "Рок",
+  "roguelike": "Рогалик",
+  "romance": "Романтика",
+  "rpg": "RPG",
+  "role-playing": "RPG",
+  "sci-fi": "Фантастика",
+  "sci-fi & fantasy": "Фантастика, Фэнтези",
+  "science": "Научпоп",
+  "science fiction": "Фантастика",
+  "self-help": "Саморазвитие",
+  "shooter": "Шутер",
+  "simulation": "Симулятор",
+  "soundtrack": "Саундтрек",
+  "sports": "Спорт",
+  "strategy": "Стратегия",
+  "suspense": "Триллер",
+  "thriller": "Триллер",
+  "war": "Военный",
+  "western": "Вестерн",
+  "ambient": "Эмбиент"
+};
+
+function translateGenresToRu(raw, section = "movies") {
+  if (!raw) return "";
+  const list = Array.isArray(raw) ? raw : String(raw).split(/[,;/]+/);
+  const out = [];
+  const seen = new Set();
+  const push = (val) => {
+    const clean = String(val || "").trim();
+    if (!clean) return;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(clean);
+  };
+
+  for (const item of list) {
+    if (typeof item === "number") {
+      if (TMDB_GENRE_MAP[item]) push(TMDB_GENRE_MAP[item]);
+      continue;
     }
+    const clean = String(item || "").trim();
+    if (!clean) continue;
+    const lower = clean.toLowerCase();
+    if (GENRE_TRANSLATIONS_RU[lower]) {
+      const mapped = GENRE_TRANSLATIONS_RU[lower];
+      if (mapped === "Экшен" && section === "movies") push("Боевик");
+      else mapped.split(",").forEach(push);
+    } else if (/[а-яё]/i.test(clean)) {
+      push(clean);
+    } else {
+      push(clean);
+    }
+  }
+  return out.slice(0, 4).join(", ");
+}
+
+const WIKIDATA_DESC_HINTS = {
+  games: ["игр", "видеоигр", "computer game", "video game", "action", "role-playing", "rpg", "shooter", "indie"],
+  movies: ["фильм", "сериал", "мульт", "аниме", "кино", "film", "movie", "series", "television", "animated", "miniseries"],
+  music: ["альбом", "группа", "музык", "певец", "певица", "исполнит", "рэпер", "band", "album", "musician", "singer", "rapper", "artist", "song"],
+  books: ["книг", "роман", "повест", "манг", "комикс", "рассказ", "монограф", "book", "novel", "manga", "comic", "story", "biography", "non-fiction"]
+};
+
+function fetchJsonWithTimeout(url, timeoutMs = 6500) {
+  const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+  return fetch(url, ctrl ? { signal: ctrl.signal } : undefined)
+    .then((r) => (r.ok ? r.json() : null))
+    .catch(() => null)
+    .finally(() => { if (timer) clearTimeout(timer); });
+}
+
+async function fetchWikidataMetadata(query, section) {
+  const clean = String(query || "").trim();
+  if (!clean) return {};
+
+  const searchLang = async (lang) => {
+    const url = `https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${encodeURIComponent(clean)}&language=${lang}&uselang=ru&format=json&origin=*&limit=6`;
+    const data = await fetchJsonWithTimeout(url);
+    return Array.isArray(data?.search) ? data.search : [];
+  };
+
+  let results = await searchLang("ru");
+  if (!results.length) results = await searchLang("en");
+  if (!results.length) return {};
+
+  const hints = WIKIDATA_DESC_HINTS[section] || [];
+  const scoreEntity = (item) => {
+    const desc = String(item.description || "").toLowerCase();
+    const label = String(item.label || "").toLowerCase();
+    let score = 0;
+    if (hints.some((h) => desc.includes(h))) score += 10;
+    if (label === clean.toLowerCase()) score += 4;
+    else if (label.includes(clean.toLowerCase())) score += 2;
+    return score;
+  };
+  results.sort((a, b) => scoreEntity(b) - scoreEntity(a));
+  const best = results[0];
+  if (!best?.id) return {};
+
+  const entityUrl = `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${encodeURIComponent(best.id)}&props=labels|claims&languages=ru|en&format=json&origin=*`;
+  const entityData = await fetchJsonWithTimeout(entityUrl);
+  const entity = entityData?.entities?.[best.id];
+  if (!entity?.claims) return {};
+
+  const claims = entity.claims;
+  const extractIds = (prop, limit = 5) => {
+    const arr = Array.isArray(claims[prop]) ? claims[prop] : [];
+    return arr
+      .map((c) => c?.mainsnak?.datavalue?.value?.id)
+      .filter((id) => typeof id === "string" && id.startsWith("Q"))
+      .slice(0, limit);
+  };
+
+  const genreIds = extractIds("P136", 5);
+  const seriesIds = extractIds("P179", 1);
+  const authorIds = section === "books" ? extractIds("P50", 2) : [];
+  const platformIds = section === "games" ? extractIds("P400", 3) : [];
+  const allIds = Array.from(new Set([...genreIds, ...seriesIds, ...authorIds, ...platformIds]));
+
+  let labelMap = {};
+  if (allIds.length) {
+    const labelsUrl = `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${encodeURIComponent(allIds.join("|"))}&props=labels&languages=ru|en&format=json&origin=*`;
+    const labelsData = await fetchJsonWithTimeout(labelsUrl);
+    if (labelsData?.entities) {
+      for (const [qid, ent] of Object.entries(labelsData.entities)) {
+        const lbl = ent?.labels?.ru?.value || ent?.labels?.en?.value || "";
+        if (lbl) labelMap[qid] = lbl;
+      }
+    }
+  }
+
+  let year = "";
+  const dateClaim = Array.isArray(claims.P577) ? claims.P577[0] : null;
+  const rawTime = dateClaim?.mainsnak?.datavalue?.value?.time || "";
+  const yearMatch = String(rawTime).match(/([12]\d{3})/);
+  if (yearMatch) year = yearMatch[1];
+
+  const genresRaw = genreIds.map((id) => labelMap[id]).filter(Boolean);
+  const genre = genresRaw.length ? translateGenresToRu(genresRaw, section) : "";
+  const universe = seriesIds.map((id) => labelMap[id]).find(Boolean) || "";
+  const author = authorIds.map((id) => labelMap[id]).filter(Boolean).join(", ");
+
+  let platform = "";
+  if (platformIds.length) {
+    const firstPlat = labelMap[platformIds[0]] || "";
+    if (/windows|linux|macos|pc|steam|microsoft windows/i.test(firstPlat)) platform = "PC";
+    else if (/playstation 5|ps5/i.test(firstPlat)) platform = "PlayStation 5";
+    else if (/nintendo switch/i.test(firstPlat)) platform = "Nintendo Switch";
+    else if (/xbox series/i.test(firstPlat)) platform = "Xbox Series X";
+  }
+
+  return {
+    title: entity.labels?.ru?.value || entity.labels?.en?.value || best.label || "",
+    genre,
+    universe,
+    year,
+    author,
+    platform
+  };
+}
+
+function findLocalSteamEntry(query) {
+  const norm = String(query || "").trim().toLowerCase();
+  if (!norm || typeof STEAM_CATALOG === "undefined") return null;
+  return STEAM_CATALOG.find((entry) => {
+    const lower = entry.name.toLowerCase();
+    return lower === norm || entry.aliases.some((a) => a === norm);
+  }) || (norm.length >= 3 ? STEAM_CATALOG.find((entry) => {
+    const lower = entry.name.toLowerCase();
+    return lower.includes(norm) || entry.aliases.some((a) => a.includes(norm) || (a.length >= 3 && norm.includes(a)));
+  }) : null);
+}
+
+async function handleFillMetadataByTitle(type) {
+  const map = {
+    game: { section: "games", btnId: "fillGameMetaBtn", titleInput: dom.gameTitleInput, statusEl: dom.coverSearchStatus },
+    movie: { section: "movies", btnId: "fillMovieMetaBtn", titleInput: dom.movieTitleInput, statusEl: dom.posterSearchStatus },
+    music: { section: "music", btnId: "fillMusicMetaBtn", titleInput: dom.musicTitleInput, statusEl: dom.musicCoverSearchStatus },
+    book: { section: "books", btnId: "fillBookMetaBtn", titleInput: dom.bookTitleInput, statusEl: dom.bookCoverSearchStatus }
+  };
+  const cfg = map[type];
+  if (!cfg || !cfg.titleInput) return;
+
+  const query = cfg.titleInput.value.trim();
+  if (!query) {
+    if (cfg.statusEl) cfg.statusEl.textContent = "Сначала введи название.";
+    cfg.titleInput.focus();
+    return;
+  }
+
+  const btn = byId(cfg.btnId);
+  const origLabel = btn ? btn.textContent : "Заполнить по названию";
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Ищу...";
+  }
+  if (cfg.statusEl) cfg.statusEl.textContent = "Собираем данные по названию...";
+
+  try {
+    const merged = {};
+    const apply = (obj) => {
+      if (!obj || typeof obj !== "object") return;
+      for (const [k, v] of Object.entries(obj)) {
+        if (v && !merged[k]) merged[k] = v;
+      }
+    };
+
+    if (type === "game") {
+      const local = findLocalSteamEntry(query);
+      if (local) {
+        apply({
+          title: local.name,
+          platform: "PC",
+          genre: local.genre || "",
+          universe: local.universe || "",
+          link: local.appId ? `https://store.steampowered.com/app/${local.appId}/` : ""
+        });
+      }
+      const [wiki, shark, rawg] = await Promise.all([
+        fetchWikidataMetadata(local ? local.name : query, "games"),
+        fetchJsonWithTimeout(`https://www.cheapshark.com/api/1.0/games?title=${encodeURIComponent(query)}&limit=3`).then((items) => {
+          const hit = Array.isArray(items) ? items.find((i) => i.steamAppID) : null;
+          return hit ? { platform: "PC", link: `https://store.steampowered.com/app/${hit.steamAppID}/` } : null;
+        }),
+        settings.rawgKey
+          ? fetchJsonWithTimeout(`https://api.rawg.io/api/games?key=${encodeURIComponent(settings.rawgKey)}&search=${encodeURIComponent(query)}&page_size=1`).then((data) => {
+              const item = Array.isArray(data?.results) ? data.results[0] : null;
+              return item ? {
+                title: item.name || "",
+                genre: item.genres ? translateGenresToRu(item.genres.map((g) => g.name), "games") : "",
+                link: item.slug ? `https://rawg.io/games/${item.slug}` : ""
+              } : null;
+            })
+          : Promise.resolve(null)
+      ]);
+      apply(rawg);
+      apply(wiki);
+      apply(shark);
+    } else if (type === "movie") {
+      const isSeries = modalMovieType === "series";
+      const [wiki, itunes, tmdb] = await Promise.all([
+        fetchWikidataMetadata(query, "movies"),
+        fetchJsonWithTimeout(`https://itunes.apple.com/search?media=${isSeries ? "tvShow" : "movie"}&limit=1&term=${encodeURIComponent(query)}`).then((data) => {
+          const item = Array.isArray(data?.results) ? data.results[0] : null;
+          return item ? {
+            title: item.trackName || item.collectionName || "",
+            year: item.releaseDate ? String(item.releaseDate).slice(0, 4) : "",
+            genre: item.primaryGenreName ? translateGenresToRu(item.primaryGenreName, "movies") : "",
+            link: item.trackViewUrl || item.collectionViewUrl || ""
+          } : null;
+        }),
+        settings.tmdbKey
+          ? fetchJsonWithTimeout(`https://api.themoviedb.org/3/search/${isSeries ? "tv" : "movie"}?api_key=${encodeURIComponent(settings.tmdbKey)}&language=ru-RU&query=${encodeURIComponent(query)}`).then((data) => {
+              const item = Array.isArray(data?.results) ? data.results[0] : null;
+              return item ? {
+                title: item.title || item.name || "",
+                year: (item.release_date || item.first_air_date)?.slice(0, 4) || "",
+                genre: Array.isArray(item.genre_ids) ? translateGenresToRu(item.genre_ids, "movies") : "",
+                link: `https://www.themoviedb.org/${isSeries ? "tv/" : "movie/"}${item.id}`
+              } : null;
+            })
+          : Promise.resolve(null)
+      ]);
+      apply(tmdb);
+      apply(wiki);
+      apply(itunes);
+    } else if (type === "music") {
+      const [wiki, itunes] = await Promise.all([
+        fetchWikidataMetadata(query, "music"),
+        fetchJsonWithTimeout(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=music&entity=album&limit=1`).then((data) => {
+          const item = Array.isArray(data?.results) ? data.results[0] : null;
+          return item ? {
+            title: item.artistName || "",
+            year: item.releaseDate ? String(item.releaseDate).slice(0, 4) : "",
+            genre: item.primaryGenreName ? translateGenresToRu(item.primaryGenreName, "music") : "",
+            link: item.collectionViewUrl || item.artistViewUrl || ""
+          } : null;
+        })
+      ]);
+      apply(itunes);
+      apply(wiki);
+    } else if (type === "book") {
+      const authorHint = dom.bookAuthorInput?.value.trim() || "";
+      const fullQuery = authorHint ? `${query} ${authorHint}` : query;
+      const [gBooks, wiki, openLib] = await Promise.all([
+        fetchJsonWithTimeout(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(fullQuery)}&maxResults=3`).then((data) => {
+          const item = Array.isArray(data?.items) ? data.items[0] : null;
+          const v = item?.volumeInfo;
+          return v ? {
+            title: v.title || "",
+            author: Array.isArray(v.authors) ? v.authors.join(", ") : "",
+            year: v.publishedDate ? String(v.publishedDate).slice(0, 4) : "",
+            pages: Number(v.pageCount) > 0 ? Number(v.pageCount) : 0,
+            genre: Array.isArray(v.categories) ? translateGenresToRu(v.categories, "books") : "",
+            link: v.infoLink || ""
+          } : null;
+        }),
+        fetchWikidataMetadata(query, "books"),
+        fetchJsonWithTimeout(`https://openlibrary.org/search.json?q=${encodeURIComponent(fullQuery)}&limit=1`).then((data) => {
+          const doc = Array.isArray(data?.docs) ? data.docs[0] : null;
+          return doc ? {
+            title: doc.title || "",
+            author: Array.isArray(doc.author_name) ? doc.author_name.slice(0, 2).join(", ") : "",
+            year: doc.first_publish_year ? String(doc.first_publish_year) : "",
+            pages: Number(doc.number_of_pages_median) > 0 ? Number(doc.number_of_pages_median) : 0,
+            genre: Array.isArray(doc.subject) ? translateGenresToRu(doc.subject.slice(0, 4), "books") : "",
+            link: doc.key ? `https://openlibrary.org${doc.key}` : ""
+          } : null;
+        })
+      ]);
+      apply(wiki);
+      apply(gBooks);
+      apply(openLib);
+    }
+
+    const filledLabels = [];
+    const setVal = (inputEl, val, label) => {
+      if (!val || !inputEl) return;
+      inputEl.value = String(val);
+      filledLabels.push(label);
+    };
+
+    if (type === "game") {
+      setVal(dom.gameTitleInput, merged.title, "название");
+      setVal(dom.gamePlatformInput, merged.platform, "платформа");
+      setVal(dom.gameGenreInput, merged.genre, "жанр");
+      setVal(byId("gameUniverse"), merged.universe, "франшиза");
+      setVal(dom.gameLinkInput, merged.link, "ссылка");
+      renderQuickGenreChips("games");
+      renderUniverseChips("game");
+    } else if (type === "movie") {
+      setVal(dom.movieTitleInput, merged.title, "название");
+      setVal(dom.movieYearInput, merged.year, "год");
+      setVal(dom.movieGenreInput, merged.genre, "жанр");
+      setVal(byId("movieUniverse"), merged.universe, "франшиза");
+      setVal(dom.movieLinkInput, merged.link, "ссылка");
+      renderQuickGenreChips("movies");
+      renderUniverseChips("movie");
+    } else if (type === "music") {
+      setVal(dom.musicTitleInput, merged.title, "название");
+      setVal(dom.musicEraInput, merged.year, "год");
+      setVal(dom.musicGenreInput, merged.genre, "жанр");
+      setVal(byId("musicUniverse"), merged.universe, "франшиза");
+      setVal(dom.musicLinkInput, merged.link, "ссылка");
+      renderQuickGenreChips("music");
+      renderUniverseChips("music");
+    } else if (type === "book") {
+      setVal(dom.bookTitleInput, merged.title, "название");
+      setVal(dom.bookAuthorInput, merged.author, "автор");
+      setVal(dom.bookYearInput, merged.year, "год");
+      setVal(dom.bookTotalPagesInput, merged.pages, "страницы");
+      setVal(dom.bookGenreInput, merged.genre, "жанр");
+      setVal(byId("bookUniverse"), merged.universe, "франшиза");
+      setVal(dom.bookLinkInput, merged.link, "ссылка");
+      renderQuickGenreChips("books");
+      renderUniverseChips("book");
+    }
+
+    if (filledLabels.length) {
+      const msg = `Заполнено: ${filledLabels.join(", ")}`;
+      if (cfg.statusEl) cfg.statusEl.textContent = msg;
+      if (typeof showToast === "function") showToast(msg);
+    } else {
+      if (cfg.statusEl) cfg.statusEl.textContent = "По этому названию данные не найдены.";
+      if (typeof showToast === "function") showToast("По этому названию данные не найдены");
+    }
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = origLabel;
+    }
+  }
+}
+
+function suggestInfo(type, { label, url, info = {} }) {
+  byId(type + "Suggestion")?.remove();
+  const steam = (url || "").match(/apps\/(\d+)\//);
+  const sectionMap = { game: "games", movie: "movies", music: "music", book: "books" };
+  const section = sectionMap[type] || "games";
+
+  const translatedGenre = info.genre ? translateGenresToRu(info.genre, section) : "";
+  const link = info.link || (steam ? `https://store.steampowered.com/app/${steam[1]}/` : "");
+  const platform = type === "game" ? (info.platform || (steam ? "PC" : "")) : "";
+
+  const values = {
+    Title: info.artist || label || "",
+    Author: info.author || "",
+    Genre: translatedGenre,
+    Universe: info.universe || "",
+    Year: info.year || "",
+    Era: type === "music" ? (info.year || "") : "",
+    Platform: platform,
+    TotalPages: info.pages || "",
+    Link: link
+  };
+
+  const previewParts = [];
+  if (values.Author) previewParts.push(values.Author);
+  if (values.Platform) previewParts.push(values.Platform);
+  if (values.Universe) previewParts.push(values.Universe);
+  if (values.Year) previewParts.push(String(values.Year));
+  if (values.TotalPages) previewParts.push(`${values.TotalPages} стр.`);
+  if (values.Genre) previewParts.push(values.Genre);
+  if (values.Link && !previewParts.length) previewParts.push("ссылка");
+
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.id = type + "Suggestion";
+  btn.className = "btn cover-apply-btn";
+
+  const titleLine = document.createElement("span");
+  titleLine.className = "cover-apply-title";
+  titleLine.textContent = `Заполнить данные · ${values.Title}`;
+  btn.append(titleLine);
+
+  if (previewParts.length) {
+    const previewLine = document.createElement("span");
+    previewLine.className = "cover-apply-preview";
+    previewLine.textContent = `Будет подставлено: ${previewParts.join(" · ")}`;
+    btn.append(previewLine);
+  }
+
+  btn.onclick = () => {
+    for (const [key, value] of Object.entries(values)) {
+      if (!value) continue;
+      const input = key === "Universe" ? byId(type + "Universe") : dom[type + key + "Input"];
+      if (input) input.value = String(value);
+    }
+    if (translatedGenre && typeof renderQuickGenreChips === "function") {
+      renderQuickGenreChips(section);
+    }
+    if (values.Universe) renderUniverseChips(type);
     btn.remove();
-    dom[type+"TitleInput"].scrollIntoView({block:"nearest"});
-  });
-  btn.id = type+"Suggestion";
-  ({game:dom.coverResults,movie:dom.posterResults,music:dom.musicCoverResults})[type].after(btn);
+    dom[type + "TitleInput"]?.scrollIntoView({ block: "nearest" });
+    if (typeof showToast === "function") showToast("Данные заполнены");
+  };
+
+  ({
+    game: dom.coverResults,
+    movie: dom.posterResults,
+    music: dom.musicCoverResults,
+    book: dom.bookCoverResults
+  })[type].after(btn);
 }
 
 function noteVersions(prev,text) {
@@ -551,18 +1050,18 @@ function initExplore() {
     const row = e.target.closest("[data-item-id]");
     if (!row || e.target.closest("input,select,a")) return;
     const section = currentSection;
-    const item = ({games,movies,music})[section]?.find(x=>x.id===row.dataset.itemId);
+    const item = ({games,movies,music,books})[section]?.find(x=>x.id===row.dataset.itemId);
     if (!item) return;
     e.preventDefault();
     const box = panel(item.title);
     box.append(action("Подробнее",()=>showRecord(section,item)),
       action("Изменить",()=>{
         byId("explore").close();
-        ({games:openGameModal,movies:openMovieModal,music:openMusicModal})[section](item.id);
+        ({games:openGameModal,movies:openMovieModal,music:openMusicModal,books:openBookModal})[section](item.id);
       }),
       action(item.pinned?"Открепить":"Закрепить",()=>{
         byId("explore").close();
-        ({games:updateGameField,movies:updateMovieField,music:updateMusicField})[section](item.id,{pinned:!item.pinned});
+        ({games:updateGameField,movies:updateMovieField,music:updateMusicField,books:updateBookField})[section](item.id,{pinned:!item.pinned});
       }));
   });
   const compactBtn = byId("compactToggleBtn");
@@ -673,7 +1172,7 @@ function browseSnapshot(snapshot) {
       if (![item.title,item.text].join(" ").toLowerCase().includes(field.value.trim().toLowerCase())) continue;
       results.append(action(sectionNames[section]+" · "+(item.title||item.text?.slice(0,50)||"Без названия"),async()=>{
         if(!window.confirm("Восстановить отдельной записью? Текущие данные сохранятся.")) return;
-        const list = {games,movies,music,notes}[section];
+        const list = {games,movies,music,books,notes}[section];
         const copy = {...item,id:generateId(section),updatedAt:nowIso(),deletedAt:null};
         if (!await persistPutItem(section,copy,[copy,...list])) return showToast("Ошибка восстановления");
         list.unshift(copy);

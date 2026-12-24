@@ -707,7 +707,8 @@ textarea:focus-visible,
   gap: 16px;
 }
 
-body[data-section="movies"] .cards-grid {
+body[data-section="movies"] .cards-grid,
+body[data-section="books"] .cards-grid {
   grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
 }
 
@@ -744,7 +745,8 @@ body[data-section="music"] .cards-grid {
   border-bottom: 1px solid var(--border);
 }
 
-body[data-section="movies"] .card-cover-wrap {
+body[data-section="movies"] .card-cover-wrap,
+body[data-section="books"] .card-cover-wrap {
   aspect-ratio: 2 / 3;
 }
 
@@ -796,7 +798,8 @@ body[data-section="music"] .card-cover-wrap {
 }
 
 .card-status-select.status-playing,
-.card-status-select.status-watching {
+.card-status-select.status-watching,
+.card-status-select.status-reading {
   color: #60a5fa;
   background-color: rgba(15, 25, 42, 0.85);
   border: 1px solid rgba(96, 165, 250, 0.45);
@@ -1228,7 +1231,8 @@ body[data-section="music"] .card-cover-wrap {
 }
 
 .table-status-select.status-playing,
-.table-status-select.status-watching {
+.table-status-select.status-watching,
+.table-status-select.status-reading {
   color: var(--playing-text);
   background-color: var(--playing-bg);
   border-color: rgba(96, 165, 250, 0.4);
@@ -1499,12 +1503,19 @@ body[data-section="music"] .card-cover-wrap {
 
 .input-with-btn {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .input-with-btn input {
-  flex: 1;
+  flex: 1 1 200px;
   min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .input-with-btn .btn {
+    flex: 1 1 auto;
+  }
 }
 
 .completion-meta-row {
@@ -1549,6 +1560,15 @@ body[data-section="music"] .card-cover-wrap {
   border: 1px solid var(--border);
 }
 
+#posterResults,
+#bookCoverResults {
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+}
+
+#musicCoverResults {
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+}
+
 .cover-candidate {
   position: relative;
   aspect-ratio: 16 / 9;
@@ -1560,9 +1580,18 @@ body[data-section="music"] .card-cover-wrap {
   cursor: pointer;
 }
 
+#posterResults .cover-candidate,
+#bookCoverResults .cover-candidate {
+  aspect-ratio: 2 / 3;
+}
+
+#musicCoverResults .cover-candidate {
+  aspect-ratio: 1 / 1;
+}
+
 .cover-candidate:hover,
 .cover-candidate.selected {
-  border-color: var(--focus);
+  border-color: var(--accent-color);
 }
 
 .cover-candidate img {
@@ -1576,15 +1605,59 @@ body[data-section="music"] .card-cover-wrap {
   left: 0;
   right: 0;
   bottom: 0;
-  padding: 3px 6px;
-  background: linear-gradient(transparent, rgba(0, 0, 0, 0.86));
+  padding: 12px 6px 4px;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.9));
   color: #eef0f4;
   font-size: 0.68rem;
   font-weight: 500;
   text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.cover-candidate-title {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.cover-candidate-meta {
+  font-size: 0.62rem;
+  color: rgba(238, 240, 244, 0.72);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cover-apply-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 10px 14px;
+  text-align: left;
+  border-radius: 10px;
+  background: var(--accent-color-soft);
+  border: 1px solid rgba(111, 124, 240, 0.4);
+  color: var(--text);
+}
+
+.cover-apply-btn:hover {
+  background: rgba(111, 124, 240, 0.24);
+  border-color: var(--accent-color);
+}
+
+.cover-apply-title {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.cover-apply-preview {
+  font-size: 0.76rem;
+  color: var(--text-muted);
 }
 
 .cover-search-links {
@@ -1870,7 +1943,8 @@ body[data-section="music"] .card-cover-wrap {
 }
 
 .stats-bar-fill.fill-playing,
-.stats-bar-fill.fill-watching {
+.stats-bar-fill.fill-watching,
+.stats-bar-fill.fill-reading {
   background-color: var(--playing-text);
 }
 
@@ -3517,7 +3591,10 @@ body.is-notes-section .workspace {
   color: var(--text-muted);
 }
 
-.overviewTiles { display:grid;grid-template-columns:repeat(4,1fr);gap:8px; }
+.overviewTiles { display:grid;grid-template-columns:repeat(5,1fr);gap:8px; }
+@media(max-width:680px){
+  .overviewTiles { grid-template-columns:repeat(3,1fr); }
+}
 .overviewTiles button { flex-direction:column;font-size:12px;gap:2px;align-items:flex-start; }
 .overviewTiles strong { font-size:24px;color:var(--accent-color);line-height:1.15; }
 .activityMap { display:grid;grid-template-columns:repeat(28,1fr);gap:3px; }
@@ -3564,9 +3641,9 @@ body.is-notes-section .workspace {
 .compact .card-status-select { padding: 3px 22px 3px 8px; font-size: 0.72rem; max-width: calc(100% - 34px); }
 .compact .card-status-overlay { top: 8px; left: 8px; }
 .compact .add-card-tile { min-height: 160px; }
-.posters[data-section=movies] .cards-grid .card-body { display:none; }
-.posters[data-section=movies] .cards-grid .card-cover-wrap { aspect-ratio:2/3;height:auto;border-bottom:none; }
-.posters[data-section=movies] .card-cover-wrap img { object-fit:cover; }
+.posters:is([data-section=movies],[data-section=books]) .cards-grid .card-body { display:none; }
+.posters:is([data-section=movies],[data-section=books]) .cards-grid .card-cover-wrap { aspect-ratio:2/3;height:auto;border-bottom:none; }
+.posters:is([data-section=movies],[data-section=books]) .card-cover-wrap img { object-fit:cover; }
 .poster-hover-overlay {
   display: none;
   position: absolute;
@@ -3592,11 +3669,11 @@ body.is-notes-section .workspace {
   font-weight: 600;
   margin-top: 2px;
 }
-.posters[data-section=movies] .poster-hover-overlay {
+.posters:is([data-section=movies],[data-section=books]) .poster-hover-overlay {
   display: block;
 }
-.posters[data-section=movies] .game-card:hover .poster-hover-overlay,
-.posters[data-section=movies] .game-card:focus-within .poster-hover-overlay {
+.posters:is([data-section=movies],[data-section=books]) .game-card:hover .poster-hover-overlay,
+.posters:is([data-section=movies],[data-section=books]) .game-card:focus-within .poster-hover-overlay {
   opacity: 1;
 }
 
@@ -3612,6 +3689,7 @@ body.is-notes-section .workspace {
   #globalFind { padding-inline:10px; font-size: 0.84rem; }
   .compact .cards-grid,
   body[data-section="movies"] .cards-grid,
+  body[data-section="books"] .cards-grid,
   body[data-section="music"] .cards-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap: 10px; }
   .game-card .card-body { padding: 10px 10px 12px; gap: 6px; }
   .game-card .card-header-row { flex-direction: column; gap: 2px; }

@@ -456,7 +456,12 @@ async function handleSearchMusicCovers() {
         const label = item.collectionName
           ? `${item.artistName || ""} — ${item.collectionName}`.trim()
           : (item.artistName || query);
-        pushCandidate(hiRes, label, {artist:item.artistName, genre:item.primaryGenreName, link:item.artistViewUrl});
+        pushCandidate(hiRes, label, {
+          artist: item.artistName || "",
+          year: item.releaseDate ? String(item.releaseDate).slice(0, 4) : "",
+          genre: item.primaryGenreName ? translateGenresToRu(item.primaryGenreName, "music") : "",
+          link: item.collectionViewUrl || item.artistViewUrl || ""
+        });
       });
     }
 
@@ -465,7 +470,10 @@ async function handleSearchMusicCovers() {
       (artistData.results || []).forEach((item) => {
         const rawArt = item.artworkUrl100 || "";
         const hiRes = rawArt ? rawArt.replace("100x100bb", "600x600bb") : "";
-        pushCandidate(hiRes, item.artistName || query, {genre:item.primaryGenreName, link:item.artistLinkUrl});
+        pushCandidate(hiRes, item.artistName || query, {
+          genre: item.primaryGenreName ? translateGenresToRu(item.primaryGenreName, "music") : "",
+          link: item.artistLinkUrl || ""
+        });
       });
     }
   } catch {
@@ -473,8 +481,7 @@ async function handleSearchMusicCovers() {
   }
 
   if (candidates.length > 0) {
-    renderCandidatePicker(dom.musicCoverResults, candidates, (url, candidate) => {
-      suggestInfo("music", candidate);
+    renderCandidatePicker(dom.musicCoverResults, candidates, (url) => {
       clearPendingMusicUpload();
       dom.musicCoverUrlInput.value = url;
       dom.musicCoverUrlInput.placeholder = "https://...";

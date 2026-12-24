@@ -407,7 +407,8 @@ async function handleSearchGameCovers() {
     if (exactMatch || partialMatch) {
       pushCandidate(
         `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${entry.appId}/header.jpg`,
-        entry.name
+        entry.name,
+        { platform: "PC", genre: entry.genre || "", universe: entry.universe || "", link: `https://store.steampowered.com/app/${entry.appId}/` }
       );
     }
   });
@@ -422,7 +423,8 @@ async function handleSearchGameCovers() {
             if (item.steamAppID) {
               pushCandidate(
                 `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${item.steamAppID}/header.jpg`,
-                item.external || query
+                item.external || query,
+                { platform: "PC", link: `https://store.steampowered.com/app/${item.steamAppID}/` }
               );
             }
           });
@@ -437,7 +439,14 @@ async function handleSearchGameCovers() {
           .then((data) => {
             if (!data || !Array.isArray(data.results)) return;
             data.results.forEach((item) => {
-              if (item.background_image) pushCandidate(item.background_image, item.name, { genre: item.genres?.map(g => g.name).join(", "), link: item.slug && "https://rawg.io/games/" + item.slug });
+              if (item.background_image) {
+                pushCandidate(item.background_image, item.name, {
+                  year: item.released ? String(item.released).slice(0, 4) : "",
+                  genre: item.genres ? translateGenresToRu(item.genres.map((g) => g.name), "games") : "",
+                  platform: Array.isArray(item.platforms) && item.platforms[0]?.platform?.name ? item.platforms[0].platform.name : "",
+                  link: item.slug ? `https://rawg.io/games/${item.slug}` : ""
+                });
+              }
             });
           })
           .catch(() => {})
@@ -451,8 +460,7 @@ async function handleSearchGameCovers() {
       return;
     }
 
-    renderCandidatePicker(dom.coverResults, candidates, (url, candidate) => {
-      suggestInfo("game", candidate);
+    renderCandidatePicker(dom.coverResults, candidates, (url) => {
       clearPendingGameUpload();
       dom.coverUrlInput.value = url;
       dom.coverUrlInput.placeholder = "https://...";

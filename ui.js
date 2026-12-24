@@ -100,6 +100,7 @@ const UI_SVG_PATHS = {
   games: '<line x1="6" y1="11" x2="10" y2="11"/><line x1="8" y1="9" x2="8" y2="13"/><line x1="15" y1="12" x2="15.01" y2="12"/><line x1="18" y1="10" x2="18.01" y2="10"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59l-.63 5.69A3 3 0 0 0 5.05 18a3 3 0 0 0 2.4-.9l1.4-1.6A2 2 0 0 1 10.35 15h3.3a2 2 0 0 1 1.5.5l1.4 1.6a3 3 0 0 0 2.4.9 3 3 0 0 0 2.978-3.72l-.63-5.69A4 4 0 0 0 17.32 5Z"/>',
   movies: '<rect x="3" y="4" width="18" height="16" rx="2"/><line x1="7" y1="4" x2="7" y2="20"/><line x1="17" y1="4" x2="17" y2="20"/><line x1="3" y1="12" x2="21" y2="12"/>',
   music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+  books: '<path d="M2 4h6a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h7z"/>',
   notes: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/>',
   star: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
   layers: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
@@ -161,6 +162,7 @@ function getActiveModalBackdrop() {
   if (!dom.gameModal.hidden) return dom.gameModal;
   if (!dom.movieModal.hidden) return dom.movieModal;
   if (!dom.musicModal.hidden) return dom.musicModal;
+  if (dom.bookModal && !dom.bookModal.hidden) return dom.bookModal;
   if (!dom.musicFolderModal.hidden) return dom.musicFolderModal;
   if (dom.noteModal && !dom.noteModal.hidden) return dom.noteModal;
   if (!dom.statsModal.hidden) return dom.statsModal;
@@ -240,9 +242,11 @@ function appendTitleWithLink(container, titleText, linkUrl) {
   }
 }
 
-function createStatusSelect(item, isCard, isMovie) {
-  const order = isMovie ? MOVIE_STATUS_ORDER : STATUS_ORDER;
-  const meta = isMovie ? MOVIE_STATUS_META : STATUS_META;
+function createStatusSelect(item, isCard, targetSection) {
+  const isMovie = targetSection === true || targetSection === "movies";
+  const isBook = targetSection === "books";
+  const order = isBook ? BOOK_STATUS_ORDER : isMovie ? MOVIE_STATUS_ORDER : STATUS_ORDER;
+  const meta = isBook ? BOOK_STATUS_META : isMovie ? MOVIE_STATUS_META : STATUS_META;
 
   const select = document.createElement("select");
   const baseClass = isCard ? "card-status-select card-status-overlay" : "table-status-select";
@@ -258,7 +262,9 @@ function createStatusSelect(item, isCard, isMovie) {
   select.addEventListener("click", (e) => e.stopPropagation());
   select.addEventListener("change", (e) => {
     const nextStatus = e.target.value;
-    if (isMovie) {
+    if (isBook) {
+      updateBookField(item.id, { status: nextStatus });
+    } else if (isMovie) {
       updateMovieField(item.id, { status: nextStatus });
     } else {
       updateGameField(item.id, { status: nextStatus });
@@ -282,6 +288,8 @@ function createPinButton(item, isCard, targetSection) {
     const nextPinned = !Boolean(item.pinned);
     if (targetSection === "music") {
       updateMusicField(item.id, { pinned: nextPinned });
+    } else if (targetSection === "books") {
+      updateBookField(item.id, { pinned: nextPinned });
     } else if (targetSection === "notes") {
       updateNoteField(item.id, { pinned: nextPinned });
     } else if (targetSection === true || targetSection === "movies") {
@@ -341,9 +349,11 @@ function buildRatingTableCell(item, targetSection) {
   const td = document.createElement("td");
   const updater = targetSection === "music"
     ? updateMusicField
-    : (targetSection === true || targetSection === "movies")
-      ? updateMovieField
-      : updateGameField;
+    : targetSection === "books"
+      ? updateBookField
+      : (targetSection === true || targetSection === "movies")
+        ? updateMovieField
+        : updateGameField;
   const ratingCtrl = createRatingControl({
     value: item.rating || 0,
     onChange: (val) => {
@@ -616,6 +626,16 @@ function initRatingWidgets() {
     onChange: (val) => setModalMusicRating(val)
   });
   dom.musicModalRatingWidget.appendChild(musicRatingController.element);
+
+  if (dom.bookModalRatingWidget) {
+    bookRatingController = createRatingControl({
+      value: 0,
+      large: true,
+      showBadge: false,
+      onChange: (val) => setModalBookRating(val)
+    });
+    dom.bookModalRatingWidget.appendChild(bookRatingController.element);
+  }
 }
 
 async function resolveSavedCover({ id, uploadedBlob, urlInput, existingItem }) {
@@ -690,6 +710,14 @@ function handleUploadFile(file, section) {
             dom.musicCoverUrlInput.placeholder = "Загружена обложка с ПК";
             updateImagePreview(dom.musicCoverPreviewImg, dom.musicCoverPlaceholder, uploadedMusicPreviewUrl);
             showToast("Обложка загружена");
+          } else if (section === "books") {
+            clearPendingBookUpload();
+            uploadedBookBlob = blob;
+            uploadedBookPreviewUrl = URL.createObjectURL(blob);
+            dom.bookCoverUrlInput.value = "";
+            dom.bookCoverUrlInput.placeholder = "Загружена обложка с ПК";
+            updateImagePreview(dom.bookCoverPreviewImg, dom.bookCoverPlaceholder, uploadedBookPreviewUrl);
+            showToast("Обложка загружена");
           } else {
             clearPendingGameUpload();
             uploadedGameBlob = blob;
@@ -741,7 +769,24 @@ function renderCandidatePicker(container, candidates, onPick) {
 
     const label = document.createElement("span");
     label.className = "cover-candidate-label";
-    label.textContent = cand.label;
+    const titleEl = document.createElement("span");
+    titleEl.className = "cover-candidate-title";
+    titleEl.textContent = cand.label;
+    label.appendChild(titleEl);
+
+    const info = cand.info || {};
+    const metaParts = [];
+    if (info.author) metaParts.push(info.author);
+    if (info.year) metaParts.push(String(info.year));
+    if (info.pages) metaParts.push(`${info.pages} стр.`);
+    if (!info.author && info.genre) metaParts.push(String(info.genre).split(",")[0].trim());
+    if (!metaParts.length && info.platform) metaParts.push(info.platform);
+    if (metaParts.length) {
+      const metaEl = document.createElement("span");
+      metaEl.className = "cover-candidate-meta";
+      metaEl.textContent = metaParts.join(" · ");
+      label.appendChild(metaEl);
+    }
 
     btn.append(img, label);
     btn.addEventListener("click", () => {
@@ -774,6 +819,8 @@ function renderStatsModalContent() {
     renderMoviesStats();
   } else if (currentSection === "music") {
     renderMusicStats();
+  } else if (currentSection === "books") {
+    renderBooksStats();
   } else if (currentSection === "notes") {
     renderNotesStats();
   } else {

@@ -1,4 +1,4 @@
-const libraryKeys = ["games", "movies", "music", "notes"];
+const libraryKeys = ["games", "movies", "music", "books", "notes"];
 
 function purgeRecord(item, time = nowIso()) {
   return {id: item.id, purged: true, deletedAt: time, updatedAt: time};
@@ -24,12 +24,12 @@ async function commitCloudLibrary(db, api, uid, payload) {
   const refs = [...libraryKeys, "meta"].map(key => api.doc(db, "users", uid, "data", key));
   await api.runTransaction(db, async tx => {
     const snapshots = await Promise.all(refs.map(ref => tx.get(ref)));
-    const normalizers = [normalizeGameRecord, normalizeMovieRecord, normalizeMusicRecord, normalizeNoteRecord];
+    const normalizers = [normalizeGameRecord, normalizeMovieRecord, normalizeMusicRecord, normalizeBookRecord, normalizeNoteRecord];
     normalizers.forEach((normalize, i) => {
       const items = mergeRecords(payload[libraryKeys[i]], snapshots[i].data()?.items, normalize);
-      tx.set(refs[i], sanitizeForFirestore({items: i===3 ? items.map(cloudNote) : stripLocalCoversForCloud(items)}));
+      tx.set(refs[i], sanitizeForFirestore({items: libraryKeys[i]==="notes" ? items.map(cloudNote) : stripLocalCoversForCloud(items)}));
     });
-    tx.set(refs[4], sanitizeForFirestore({
+    tx.set(refs[libraryKeys.length], sanitizeForFirestore({
       version: payload.version, updatedAt: payload.updatedAt, musicFolders: payload.musicFolders
     }));
   });
@@ -46,7 +46,7 @@ function writeTransaction(keys, write) {
 
 async function persistLibrary(skipCloud = false) {
   try {
-    const data = {games, movies, music, notes};
+    const data = {games, movies, music, books, notes};
     await writeTransaction(libraryKeys, tx => {
       for (const key of libraryKeys) {
         const store = tx.objectStore(key);
@@ -80,7 +80,7 @@ async function saveSnapshot(label, daily = false) {
     });
     const group = list.filter(s => s.daily === daily).sort((a,b) => b.id.localeCompare(a.id));
     if (daily && group[0]?.day === getLocalIsoDate()) return true;
-    const snapshot = {id: nowIso(), label, daily, day: getLocalIsoDate(), games, movies, music, notes, musicFolders: getMusicFolders()};
+    const snapshot = {id: nowIso(), label, daily, day: getLocalIsoDate(), games, movies, music, books, notes, musicFolders: getMusicFolders()};
     await writeTransaction(["snapshots"], tx => {
       const store = tx.objectStore("snapshots");
       store.put(snapshot);
@@ -107,8 +107,8 @@ async function listSnapshots() {
     btn.className = "btn btn-secondary";
     btn.textContent = "↓ " + s.label + " · " + new Date(s.id).toLocaleString("ru");
     btn.onclick = async () => {
-      const data = {version: 5, musicFolders: s.musicFolders};
-      for (const key of libraryKeys) data[key] = await serializeListForStorage(s[key]);
+      const data = {version: 6, musicFolders: s.musicFolders};
+      for (const key of libraryKeys) data[key] = await serializeListForStorage(s[key] || []);
       downloadFile(JSON.stringify(data), "PlayLog-" + s.day + ".json", "application/json");
     };
     box.append(btn,action("Найти запись для восстановления",()=>browseSnapshot(s)));
@@ -124,7 +124,7 @@ function replacementRecords(old, incoming) {
 
 async function replaceSection(section, incoming) {
   if (!await saveSnapshot("Перед заменой раздела")) return false;
-  const next = replacementRecords({games,movies,music,notes}[section], incoming);
+  const next = replacementRecords({games,movies,music,books,notes}[section], incoming);
   if (!await persistAllItems(section,next)) {
     showToast("Изменения не сохранены");
     return false;
@@ -132,6 +132,7 @@ async function replaceSection(section, incoming) {
   if (section==="games") games=next;
   if (section==="movies") movies=next;
   if (section==="music") music=next;
+  if (section==="books") books=next;
   if (section==="notes") {
     notes=next;
     activeNoteId=null;
@@ -175,7 +176,7 @@ async function saveFormRecord(section, payload, list) {
     showToast("Не удалось сохранить. Проверь свободное место");
     return false;
   }
-  const live = {games,movies,music}[section];
+  const live = {games,movies,music,books}[section];
   const position = live.findIndex(item => item.id === payload.id);
   if (position < 0) live.unshift(payload);
   else live[position] = payload;

@@ -212,7 +212,7 @@ const CloudSyncAdapter = {
     if (!currentFirebaseUser) return null;
     const { db, fsMod } = await ensureFirebase();
     const uid = currentFirebaseUser.uid;
-    const keys = ["games", "movies", "music", "notes", "meta"];
+    const keys = ["games", "movies", "music", "books", "notes", "meta"];
 
     const snaps = await Promise.all(
       keys.map((key) => fsMod.getDoc(fsMod.doc(db, "users", uid, "data", key)))
@@ -221,7 +221,7 @@ const CloudSyncAdapter = {
     const hasAny = snaps.some((s) => s.exists());
     if (!hasAny) return null;
 
-    const [gamesSnap, moviesSnap, musicSnap, notesSnap, metaSnap] = snaps;
+    const [gamesSnap, moviesSnap, musicSnap, booksSnap, notesSnap, metaSnap] = snaps;
     const metaData = metaSnap.exists() ? metaSnap.data() : {};
 
     return {
@@ -230,6 +230,7 @@ const CloudSyncAdapter = {
       games: gamesSnap.exists() && Array.isArray(gamesSnap.data().items) ? gamesSnap.data().items : [],
       movies: moviesSnap.exists() && Array.isArray(moviesSnap.data().items) ? moviesSnap.data().items : [],
       music: musicSnap.exists() && Array.isArray(musicSnap.data().items) ? musicSnap.data().items : [],
+      books: booksSnap.exists() && Array.isArray(booksSnap.data().items) ? booksSnap.data().items : [],
       notes: notesSnap.exists() && Array.isArray(notesSnap.data().items) ? notesSnap.data().items : [],
       musicFolders: Array.isArray(metaData.musicFolders) ? metaData.musicFolders : []
     };
@@ -276,6 +277,7 @@ async function buildSyncedPayload() {
     games: stripLocalCoversForCloud(games),
     movies: stripLocalCoversForCloud(movies),
     music: stripLocalCoversForCloud(music),
+    books: stripLocalCoversForCloud(books),
     notes: notes.map((n) => sanitizeForFirestore(cloudNote(n))),
     musicFolders: getMusicFolders()
   };
@@ -353,6 +355,7 @@ async function applySyncConflictResolution(mode) {
     if (Array.isArray(remote.games)) games = remote.games.map((g) => normalizeGameRecord(g));
     if (Array.isArray(remote.movies)) movies = remote.movies.map((m) => normalizeMovieRecord(m));
     if (Array.isArray(remote.music)) music = remote.music.map((m) => normalizeMusicRecord(m));
+    if (Array.isArray(remote.books)) books = remote.books.map((b) => normalizeBookRecord(b));
     if (Array.isArray(remote.notes)) notes = remote.notes.map((n) => normalizeNoteRecord(n));
     if (Array.isArray(remote.musicFolders)) {
       settings.musicFolders = normalizeMusicFolders(remote.musicFolders);
@@ -362,6 +365,7 @@ async function applySyncConflictResolution(mode) {
     games = mergeRecords(games, remote.games, normalizeGameRecord);
     movies = mergeRecords(movies, remote.movies, normalizeMovieRecord);
     music = mergeRecords(music, remote.music, normalizeMusicRecord);
+    books = mergeRecords(books, remote.books, normalizeBookRecord);
     notes = mergeRecords(notes, remote.notes, normalizeNoteRecord);
     if (Array.isArray(remote.musicFolders)) {
       settings.musicFolders = mergeMusicFolders(getMusicFolders(), remote.musicFolders);
@@ -505,6 +509,7 @@ async function handleSyncNow(isAuto = false) {
       games.some((g) => !g.deletedAt) ||
       movies.some((m) => !m.deletedAt) ||
       music.some((m) => !m.deletedAt) ||
+      books.some((b) => !b.deletedAt) ||
       notes.some((n) => !n.deletedAt);
 
     if (remote && !meta.initialized && hasLocalData) {
@@ -513,17 +518,18 @@ async function handleSyncNow(isAuto = false) {
     }
 
     if (remote) {
-      const previous = {games,movies,music,notes,folders:settings.musicFolders};
+      const previous = {games,movies,music,books,notes,folders:settings.musicFolders};
       games = mergeRecords(games, remote.games, normalizeGameRecord);
       movies = mergeRecords(movies, remote.movies, normalizeMovieRecord);
       music = mergeRecords(music, remote.music, normalizeMusicRecord);
+      books = mergeRecords(books, remote.books, normalizeBookRecord);
       notes = mergeRecords(notes, remote.notes, normalizeNoteRecord);
       if (Array.isArray(remote.musicFolders)) {
         settings.musicFolders = mergeMusicFolders(getMusicFolders(), remote.musicFolders);
         saveSettings(settings);
       }
       if (!await persistLibrary(true)) {
-        ({games,movies,music,notes}=previous);
+        ({games,movies,music,books,notes}=previous);
         settings.musicFolders=previous.folders;
         saveSettings(settings);
         return;

@@ -21,6 +21,9 @@ function openDatabase() {
       if (!db.objectStoreNames.contains(MUSIC_STORE_NAME)) {
         db.createObjectStore(MUSIC_STORE_NAME, { keyPath: "id" });
       }
+      if (!db.objectStoreNames.contains(BOOKS_STORE_NAME)) {
+        db.createObjectStore(BOOKS_STORE_NAME, { keyPath: "id" });
+      }
       if (!db.objectStoreNames.contains(NOTES_STORE_NAME)) {
         db.createObjectStore(NOTES_STORE_NAME, { keyPath: "id" });
       }
@@ -104,6 +107,7 @@ async function initializeStorage() {
   const legacyGames = readLocalStorageList(STORAGE_KEY);
   const legacyMovies = readLocalStorageList(MOVIES_STORAGE_KEY);
   const legacyMusic = readLocalStorageList(MUSIC_STORAGE_KEY);
+  const legacyBooks = readLocalStorageList(BOOKS_STORAGE_KEY);
   const legacyNotes = readLocalStorageList(NOTES_STORAGE_KEY);
   const gamesMigrated = getLsFlag(IDB_MIGRATED_KEY) === "1";
   const moviesSeeded = getLsFlag(MOVIES_SEEDED_KEY) === "1";
@@ -117,7 +121,7 @@ async function initializeStorage() {
       if (!getLsFlag(lsKey + "_pending")) continue;
       const fallback = readLocalStorageList(lsKey);
       if (!fallback) continue;
-      const normalizer = {games: normalizeGameRecord, movies: normalizeMovieRecord, music: normalizeMusicRecord, notes: normalizeNoteRecord}[key];
+      const normalizer = {games: normalizeGameRecord, movies: normalizeMovieRecord, music: normalizeMusicRecord, books: normalizeBookRecord, notes: normalizeNoteRecord}[key];
       const current = await idbGetAll(dbInstance,key);
       await idbSaveAll(dbInstance,key,mergeRecords(current,fallback,normalizer));
       setLsFlag(lsKey + "_pending","");
@@ -181,6 +185,15 @@ async function initializeStorage() {
       await idbSaveAll(dbInstance, MUSIC_STORE_NAME, loadedMusic);
     }
 
+    let loadedBooks = [];
+    const idbBooks = await idbGetAll(dbInstance, BOOKS_STORE_NAME);
+    if (idbBooks.length > 0) {
+      loadedBooks = idbBooks.map((item) => normalizeBookRecord(item));
+    } else if (!getLsFlag("books_migrated") && legacyBooks && legacyBooks.length > 0) {
+      loadedBooks = legacyBooks.map((item) => normalizeBookRecord(item));
+      await idbSaveAll(dbInstance, BOOKS_STORE_NAME, loadedBooks);
+    }
+
     let loadedNotes = [];
     const idbNotes = await idbGetAll(dbInstance, NOTES_STORE_NAME);
     if (idbNotes.length > 0) {
@@ -191,8 +204,9 @@ async function initializeStorage() {
     }
 
     setLsFlag("music_migrated", "1");
+    setLsFlag("books_migrated", "1");
     setLsFlag("notes_migrated", "1");
-    return { games: loadedGames, movies: loadedMovies, music: loadedMusic, notes: loadedNotes, migratedCount };
+    return { games: loadedGames, movies: loadedMovies, music: loadedMusic, books: loadedBooks, notes: loadedNotes, migratedCount };
   } catch (err) {
     console.error("[PlayLog IDB] initializeStorage failed, falling back to localStorage:", err);
     usingIndexedDB = false;
@@ -200,6 +214,7 @@ async function initializeStorage() {
       games: legacyGames ? legacyGames.map((item) => normalizeGameRecord(item)) : cloneList(DEFAULT_GAMES),
       movies: legacyMovies ? legacyMovies.map((item) => normalizeMovieRecord(item)) : cloneList(DEFAULT_MOVIES),
       music: legacyMusic ? legacyMusic.map((item) => normalizeMusicRecord(item)) : [],
+      books: legacyBooks ? legacyBooks.map((item) => normalizeBookRecord(item)) : [],
       notes: legacyNotes ? legacyNotes.map((item) => normalizeNoteRecord(item)) : [],
       migratedCount: 0
     };
@@ -222,6 +237,7 @@ async function serializeListForStorage(list) {
 function getStoreNameForSection(section) {
   if (section === "movies") return MOVIES_STORE_NAME;
   if (section === "music") return MUSIC_STORE_NAME;
+  if (section === "books") return BOOKS_STORE_NAME;
   if (section === "notes") return NOTES_STORE_NAME;
   return STORE_NAME;
 }
@@ -229,6 +245,7 @@ function getStoreNameForSection(section) {
 function getLsKeyForSection(section) {
   if (section === "movies") return MOVIES_STORAGE_KEY;
   if (section === "music") return MUSIC_STORAGE_KEY;
+  if (section === "books") return BOOKS_STORAGE_KEY;
   if (section === "notes") return NOTES_STORAGE_KEY;
   return STORAGE_KEY;
 }
@@ -590,6 +607,48 @@ function normalizeMusicRecord(item) {
     deletedAt,
     universe: String(item.universe || "").trim(),
     review: typeof item.review === "string" ? item.review.trim() : ""
+  };
+}
+
+function normalizeBookRecord(item) {
+  if (item?.purged && item.deletedAt) return purgeRecord(item, item.deletedAt);
+  const createdAt = toIsoTimestamp(item.createdAt, toIsoTimestamp(item.updatedAt, nowIso()));
+  const updatedAt = toIsoTimestamp(item.updatedAt, createdAt);
+  const deletedAt = item.deletedAt ? toIsoTimestamp(item.deletedAt, null) : null;
+
+  const status = BOOK_STATUS_META[item.status] && item.status !== "all" ? item.status : "completed";
+  const rawYear = Number(item.releaseYear);
+  const releaseYear = Number.isInteger(rawYear) && rawYear >= 1000 && rawYear <= 2100 ? rawYear : 0;
+
+  const rawTotal = Number(item.totalPages);
+  const totalPages = Number.isFinite(rawTotal) && rawTotal > 0 ? Math.min(99999, Math.round(rawTotal)) : 0;
+  const rawCurrent = Number(item.currentPage);
+  let currentPage = Number.isFinite(rawCurrent) && rawCurrent > 0 ? Math.min(99999, Math.round(rawCurrent)) : 0;
+  if (totalPages > 0 && currentPage > totalPages) currentPage = totalPages;
+
+  const rawLink = typeof item.link === "string" ? item.link.trim() : "";
+  const safeLink = isSafeExternalUrl(rawLink) ? rawLink : "";
+
+  return {
+    id: String(item.id || generateId("book")),
+    title: String(item.title || "").trim(),
+    author: typeof item.author === "string" ? item.author.trim() : "",
+    releaseYear,
+    category: typeof item.category === "string" ? item.category.trim() : "",
+    status,
+    currentPage,
+    totalPages,
+    genre: typeof item.genre === "string" ? normalizeGenreString(item.genre) : "",
+    universe: String(item.universe || "").trim(),
+    link: safeLink,
+    rating: normalizeRating(item.rating),
+    ratingScale: 10,
+    review: typeof item.review === "string" ? item.review.trim() : "",
+    cover: normalizeCoverValue(item.cover),
+    pinned: Boolean(item.pinned),
+    createdAt,
+    updatedAt,
+    deletedAt
   };
 }
 
