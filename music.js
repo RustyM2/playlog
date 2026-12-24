@@ -272,7 +272,13 @@ async function updateMusicField(id, patch) {
   const updated = { ...prev, ...patch, ratingScale: 10, updatedAt: nowIso() };
   music[idx] = updated;
   const saved = await persistPutItem("music", updated, music);
-  if (!saved) showToast("Не хватило места в хранилище. Сделай JSON-бэкап.");
+  if (!saved) {
+    const curIdx = music.findIndex((m) => m.id === id);
+    if (curIdx !== -1 && music[curIdx] === updated) music[curIdx] = prev;
+    showToast("Не хватило места в хранилище. Сделай JSON-бэкап.");
+    renderAll();
+    return;
+  }
 
   refreshItemInUi(updated, patch, "music");
 }
@@ -390,9 +396,16 @@ async function handleDeleteMusic() {
   const idx = music.findIndex((m) => m.id === id);
   if (idx === -1) return;
 
-  const deleted = { ...music[idx], deletedAt: nowIso(), updatedAt: nowIso() };
+  const prev = music[idx];
+  const deleted = { ...prev, deletedAt: nowIso(), updatedAt: nowIso() };
   music[idx] = deleted;
-  await persistPutItem("music", deleted, music);
+  const saved = await persistPutItem("music", deleted, music);
+  if (!saved) {
+    const curIdx = music.findIndex((m) => m.id === prev.id);
+    if (curIdx !== -1 && music[curIdx] === deleted) music[curIdx] = prev;
+    showToast("Не хватило места в хранилище. Сделай JSON-бэкап.");
+    return;
+  }
   renderAll();
   closeMusicModal();
 

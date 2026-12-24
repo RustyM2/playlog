@@ -1740,6 +1740,7 @@ async function handleBulkAddSubmit(e) {
   );
   const nowMs = Date.now();
   let added = 0;
+  let failed = false;
 
   for (let i = 0; i < lines.length; i++) {
     const title = lines[i];
@@ -1768,7 +1769,12 @@ async function handleBulkAddSubmit(e) {
         review: ""
       };
       movies.unshift(entry);
-      await persistPutItem("movies", entry, movies);
+      if (!await persistPutItem("movies", entry, movies)) {
+        const curIdx = movies.findIndex((m) => m.id === entry.id);
+        if (curIdx !== -1) movies.splice(curIdx, 1);
+        failed = true;
+        break;
+      }
     } else {
       const gameType = bulkPrimaryType === "secondary" ? "session" : "story";
       const status = gameType === "session" ? "playing" : dom.bulkStatusSelect.value;
@@ -1792,13 +1798,23 @@ async function handleBulkAddSubmit(e) {
         review: ""
       };
       games.unshift(entry);
-      await persistPutItem("games", entry, games);
+      if (!await persistPutItem("games", entry, games)) {
+        const curIdx = games.findIndex((g) => g.id === entry.id);
+        if (curIdx !== -1) games.splice(curIdx, 1);
+        failed = true;
+        break;
+      }
     }
 
     existingTitles.add(norm);
     added += 1;
   }
 
+  if (failed) {
+    renderAll();
+    showToast("Не хватило места в хранилище. Сделай JSON-бэкап.");
+    return;
+  }
   renderAll();
   closeBulkAddModal();
   const skipped = lines.length - added;

@@ -152,7 +152,8 @@ function showUniverse(name) {
       if (nextName === null) return;
       const trimmed = nextName.trim();
       if (!trimmed || trimmed === cleanName) return;
-      await renameFranchiseEverywhere(cleanName, trimmed);
+      const renamed = await renameFranchiseEverywhere(cleanName, trimmed);
+      if (!renamed) return;
       showToast(`Франшиза переименована: ${trimmed}`);
       showUniverse(trimmed);
     }, "btn btn-secondary")
@@ -180,24 +181,40 @@ function showUniverse(name) {
 
 async function renameFranchiseEverywhere(oldName, newName) {
   const stamp = nowIso();
-  const patchList = async (section, list) => {
-    let changed = false;
-    for (let i = 0; i < list.length; i++) {
-      if (!list[i].deletedAt && String(list[i].universe || "").trim() === oldName) {
-        list[i] = { ...list[i], universe: newName, updatedAt: stamp };
-        changed = true;
+  const sections = ["games", "movies", "music", "books"];
+  const previous = { games, movies, music, books };
+  const next = {};
+  const changed = {};
+  for (const section of sections) {
+    next[section] = previous[section].map((item) => {
+      if (!item.deletedAt && String(item.universe || "").trim() === oldName) {
+        changed[section] = true;
+        return { ...item, universe: newName, updatedAt: stamp };
       }
+      return item;
+    });
+  }
+  const done = [];
+  for (const section of sections) {
+    if (!changed[section]) continue;
+    if (!await persistAllItems(section, next[section])) {
+      for (const rolledBack of done.reverse()) {
+        await persistAllItems(rolledBack, previous[rolledBack]);
+      }
+      showToast("Не удалось переименовать франшизу. Изменения отменены.");
+      return false;
     }
-    if (changed) await persistAllItems(section, list);
-  };
-  await patchList("games", games);
-  await patchList("movies", movies);
-  await patchList("music", music);
-  await patchList("books", books);
+    done.push(section);
+  }
+  games = next.games;
+  movies = next.movies;
+  music = next.music;
+  books = next.books;
   if (typeof currentUniverse === "string" && currentUniverse === oldName) {
     currentUniverse = newName;
   }
   renderAll();
+  return true;
 }
 
 function showRecord(section, item) {
@@ -1124,7 +1141,7 @@ function browseSnapshot(snapshot) {
   const box = panel("Восстановление из копии");
   const field = element("input");
   field.placeholder = "Поиск по названию или тексту";
-  const entries = libraryKeys.flatMap(section=>snapshot[section].filter(item=>!item.deletedAt).map(item=>({section,item})));
+  const entries = libraryKeys.flatMap(section=>(snapshot[section]||[]).filter(item=>!item.deletedAt).map(item=>({section,item})));
   const results = element("div","","entryList");
   field.oninput = ()=>{
     results.replaceChildren();

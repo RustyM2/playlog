@@ -40,6 +40,7 @@ let authListenerInitialized = false;
 let pendingSyncRemotePayload = null;
 let syncInProgress = false;
 let syncPushTimer = null;
+let pendingPushAfterConflict = false;
 
 function loadSyncMeta() {
   try {
@@ -343,52 +344,87 @@ function openSyncConflictModal(remotePayload) {
 function closeSyncConflictModal() {
   pendingSyncRemotePayload = null;
   closeModalAndRestoreFocus(dom.syncConflictModal);
+  if (pendingPushAfterConflict) {
+    pendingPushAfterConflict = false;
+    scheduleCloudPush();
+  }
 }
 
 async function applySyncConflictResolution(mode) {
   if (!pendingSyncRemotePayload) return;
+  if (syncInProgress) {
+    showToast("Синхронизация уже выполняется. Повтори позже.");
+    return;
+  }
   const remote = pendingSyncRemotePayload;
+  syncInProgress = true;
+  if (dom.sidebarSyncRefreshBtn) dom.sidebarSyncRefreshBtn.classList.add("spinning");
 
-  if (mode === "replace") {
-    if (!await saveSnapshot("Перед загрузкой из облака")) return;
+  try {
+    const previous = {games, movies, music, books, notes, folders: settings.musicFolders};
+
+    if (mode === "replace") {
+      if (!await saveSnapshot("Перед загрузкой из облака")) return;
+      if (Array.isArray(remote.games)) games = remote.games.map((g) => normalizeGameRecord(g));
+      if (Array.isArray(remote.movies)) movies = remote.movies.map((m) => normalizeMovieRecord(m));
+      if (Array.isArray(remote.music)) music = remote.music.map((m) => normalizeMusicRecord(m));
+      if (Array.isArray(remote.books)) books = remote.books.map((b) => normalizeBookRecord(b));
+      if (Array.isArray(remote.notes)) notes = remote.notes.map((n) => normalizeNoteRecord(n));
+      if (Array.isArray(remote.musicFolders)) {
+        settings.musicFolders = normalizeMusicFolders(remote.musicFolders);
+      }
+    } else {
+      games = mergeRecords(games, remote.games, normalizeGameRecord);
+      movies = mergeRecords(movies, remote.movies, normalizeMovieRecord);
+      music = mergeRecords(music, remote.music, normalizeMusicRecord);
+      books = mergeRecords(books, remote.books, normalizeBookRecord);
+      notes = mergeRecords(notes, remote.notes, normalizeNoteRecord);
+      if (Array.isArray(remote.musicFolders)) {
+        settings.musicFolders = mergeMusicFolders(getMusicFolders(), remote.musicFolders);
+      }
+    }
+
+    if (!await persistLibrary(true)) {
+      ({games, movies, music, books, notes} = previous);
+      settings.musicFolders = previous.folders;
+      return;
+    }
     revokeAllCoverObjectUrls();
-    if (Array.isArray(remote.games)) games = remote.games.map((g) => normalizeGameRecord(g));
-    if (Array.isArray(remote.movies)) movies = remote.movies.map((m) => normalizeMovieRecord(m));
-    if (Array.isArray(remote.music)) music = remote.music.map((m) => normalizeMusicRecord(m));
-    if (Array.isArray(remote.books)) books = remote.books.map((b) => normalizeBookRecord(b));
-    if (Array.isArray(remote.notes)) notes = remote.notes.map((n) => normalizeNoteRecord(n));
-    if (Array.isArray(remote.musicFolders)) {
-      settings.musicFolders = normalizeMusicFolders(remote.musicFolders);
-      saveSettings(settings);
+    saveSettings(settings);
+
+    if (mode === "merge") {
+      try {
+        const payload = await buildSyncedPayload();
+        if (!await CloudSyncAdapter.pushSnapshot(payload)) {
+          renderAll();
+          updateSyncStatusUi();
+          showToast("Не удалось отправить изменения в облако. Повтори синхронизацию позже.");
+          return;
+        }
+      } catch (err) {
+        console.error("[PlayLog Sync] conflict push failed:", err);
+        renderAll();
+        updateSyncStatusUi();
+        showToast("Не удалось отправить изменения в облако. Повтори синхронизацию позже.");
+        return;
+      }
     }
-  } else {
-    games = mergeRecords(games, remote.games, normalizeGameRecord);
-    movies = mergeRecords(movies, remote.movies, normalizeMovieRecord);
-    music = mergeRecords(music, remote.music, normalizeMusicRecord);
-    books = mergeRecords(books, remote.books, normalizeBookRecord);
-    notes = mergeRecords(notes, remote.notes, normalizeNoteRecord);
-    if (Array.isArray(remote.musicFolders)) {
-      settings.musicFolders = mergeMusicFolders(getMusicFolders(), remote.musicFolders);
-      saveSettings(settings);
-    }
+
+    const meta = loadSyncMeta();
+    meta.initialized = true;
+    meta.lastSyncAt = nowIso();
+    saveSyncMeta(meta);
+    pendingPushAfterConflict = false;
+
+    pendingSyncRemotePayload = null;
+    closeModalAndRestoreFocus(dom.syncConflictModal);
+    updateSyncStatusUi();
+    renderAll();
+    showToast(mode === "replace" ? "Локальные данные заменены облачными" : "Данные объединены с облаком");
+  } finally {
+    syncInProgress = false;
+    if (dom.sidebarSyncRefreshBtn) dom.sidebarSyncRefreshBtn.classList.remove("spinning");
   }
-
-  if (!await persistLibrary(true)) return;
-
-  const meta = loadSyncMeta();
-  meta.initialized = true;
-  meta.lastSyncAt = nowIso();
-  saveSyncMeta(meta);
-
-  if (mode === "merge") {
-    const payload = await buildSyncedPayload();
-    await CloudSyncAdapter.pushSnapshot(payload);
-  }
-
-  closeSyncConflictModal();
-  updateSyncStatusUi();
-  renderAll();
-  showToast(mode === "replace" ? "Локальные данные заменены облачными" : "Данные объединены с облаком");
 }
 
 // ==========================================
@@ -403,7 +439,12 @@ function scheduleCloudPush() {
   syncPushTimer = setTimeout(async () => {
     syncPushTimer = null;
     if (syncInProgress) return scheduleCloudPush();
-    if (!dom.syncConflictModal.hidden || !navigator.onLine) return;
+    if (typeof navigator !== "undefined" && !navigator.onLine) return;
+    if (!dom.syncConflictModal.hidden) {
+      pendingPushAfterConflict = true;
+      return;
+    }
+    pendingPushAfterConflict = false;
     await handleSyncNow(true);
   }, 2500);
 }
@@ -519,6 +560,7 @@ async function handleSyncNow(isAuto = false) {
 
     if (remote) {
       const previous = {games,movies,music,books,notes,folders:settings.musicFolders};
+      const openNoteBefore = activeNoteId ? notes.find((n) => n.id === activeNoteId) : null;
       games = mergeRecords(games, remote.games, normalizeGameRecord);
       movies = mergeRecords(movies, remote.movies, normalizeMovieRecord);
       music = mergeRecords(music, remote.music, normalizeMusicRecord);
@@ -534,7 +576,11 @@ async function handleSyncNow(isAuto = false) {
         saveSettings(settings);
         return;
       }
-      if (!isAuto || currentSection !== "notes") renderAll();
+      if (!isAuto || currentSection !== "notes") {
+        renderAll();
+      } else if (typeof syncNotesUiAfterMerge === "function") {
+        syncNotesUiAfterMerge(openNoteBefore);
+      }
     }
 
     const payload = await buildSyncedPayload();

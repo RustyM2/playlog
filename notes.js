@@ -97,7 +97,8 @@ function initNotesWorkspace() {
     if (!note) return;
     await flushNoteAutosave();
     const nextPinned = !Boolean(note.pinned);
-    await updateNoteField(note.id, { pinned: nextPinned });
+    const saved = await updateNoteField(note.id, { pinned: nextPinned });
+    if (!saved) return;
     updateNotePinButtonUi(nextPinned);
     renderNotesList();
     showToast(nextPinned ? "Заметка закреплена" : "Заметка откреплена");
@@ -386,7 +387,8 @@ function buildNoteListItemElement(note) {
   pinBadge.addEventListener("click", async (e) => {
     e.stopPropagation();
     const nextPinned = !Boolean(note.pinned);
-    await updateNoteField(note.id, { pinned: nextPinned });
+    const saved = await updateNoteField(note.id, { pinned: nextPinned });
+    if (!saved) return;
     if (note.id === activeNoteId) updateNotePinButtonUi(nextPinned);
     renderNotesList();
     showToast(nextPinned ? "Заметка закреплена" : "Заметка откреплена");
@@ -809,16 +811,22 @@ async function createNewNoteAndEdit() {
 
 async function updateNoteField(id, patch) {
   const idx = notes.findIndex((n) => n.id === id);
-  if (idx === -1) return;
+  if (idx === -1) return false;
 
   const prev = notes[idx];
   const updated = { ...prev, ...patch, updatedAt: nowIso() };
   notes[idx] = updated;
   const saved = await persistPutItem("notes", updated, notes);
-  if (!saved) showToast("Не хватило места в хранилище. Сделай JSON-бэкап.");
+  if (!saved) {
+    const curIdx = notes.findIndex((n) => n.id === id);
+    if (curIdx !== -1 && notes[curIdx] === updated) notes[curIdx] = prev;
+    showToast("Не хватило места в хранилище. Сделай JSON-бэкап.");
+    return false;
+  }
 
   renderStatsSummary();
   renderSidebarState();
+  return true;
 }
 
 function handleDeleteActiveNote() {
@@ -839,9 +847,16 @@ function handleDeleteActiveNote() {
 
       const idx = notes.findIndex((n) => n.id === note.id);
       if (idx === -1) return;
-      const deleted = { ...notes[idx], deletedAt: nowIso(), updatedAt: nowIso() };
+      const prev = notes[idx];
+      const deleted = { ...prev, deletedAt: nowIso(), updatedAt: nowIso() };
       notes[idx] = deleted;
-      await persistPutItem("notes", deleted, notes);
+      const saved = await persistPutItem("notes", deleted, notes);
+      if (!saved) {
+        const curIdx = notes.findIndex((n) => n.id === prev.id);
+        if (curIdx !== -1 && notes[curIdx] === deleted) notes[curIdx] = prev;
+        showToast("Не хватило места в хранилище. Сделай JSON-бэкап.");
+        return;
+      }
 
       activeNoteId = null;
       noteMobileEditorOpen = false;
@@ -948,15 +963,96 @@ function toggleChecklistLine(lineIndex, checked) {
   updateSidebarCardLivePreview();
 
   // Обновляем счётчик чекбоксов на карточке в списке и сразу сохраняем с дебаунсом в облако
-  const idx = notes.findIndex((n) => n.id === activeNoteId && !n.deletedAt);
+  const noteId = activeNoteId;
+  const idx = notes.findIndex((n) => n.id === noteId && !n.deletedAt);
   if (idx !== -1) {
-    notes[idx] = { ...notes[idx], text: updatedText, updatedAt: nowIso() };
+    const prev = notes[idx];
+    const updated = { ...prev, text: updatedText, updatedAt: nowIso() };
+    notes[idx] = updated;
     noteHasUnsavedChanges = false;
     setNoteSaveStatus("Сохраняю…", "saving");
-    persistPutItem("notes", notes[idx], notes).then((saved) => {
-      setNoteSaveStatus(saved ? "Сохранено" : "Ошибка сохранения", saved ? "saved" : "error");
-      updateSidebarCardChecklistBadge(activeNoteId, updatedText);
+    persistPutItem("notes", updated, notes).then((saved) => {
+      if (!saved) {
+        const curIdx = notes.findIndex((n) => n.id === noteId);
+        if (curIdx !== -1 && notes[curIdx] === updated) notes[curIdx] = prev;
+        if (activeNoteId === noteId) {
+          noteHasUnsavedChanges = true;
+          setNoteSaveStatus("Ошибка сохранения", "error");
+        }
+        showToast("Не хватило места в хранилище. Сделай JSON-бэкап.");
+        return;
+      }
+      if (activeNoteId === noteId) setNoteSaveStatus("Сохранено", "saved");
+      updateSidebarCardChecklistBadge(noteId, updatedText);
     });
+  }
+}
+
+// После облачного merge: безопасно обновить редактор и список, не затирая ввод пользователя
+function syncNotesUiAfterMerge(previousActive) {
+  if (typeof dom === "undefined" || !dom.notesList) return;
+  renderNotesTagFilterOptions();
+  renderNotesList();
+  if (!activeNoteId) return;
+
+  const current = findActiveNoteById(activeNoteId);
+  if (!current) {
+    if (noteHasUnsavedChanges || noteSaveTimer) {
+      showToast("Заметка удалена в облаке, но в редакторе есть несохранённые правки. Текст оставлен открытым.");
+      return;
+    }
+    activeNoteId = null;
+    noteMobileEditorOpen = false;
+    noteHasUnsavedChanges = false;
+    clearNoteFindState();
+    renderNotesList();
+    renderActiveNoteEditor();
+    return;
+  }
+
+  const prev = previousActive && previousActive.id === current.id ? previousActive : null;
+  const noteChanged = !prev ||
+    (prev.title || "") !== (current.title || "") ||
+    (prev.text || "") !== (current.text || "") ||
+    (prev.tag || "") !== (current.tag || "") ||
+    Boolean(prev.pinned) !== Boolean(current.pinned);
+  if (!noteChanged) return;
+  // Пользователь печатает: не затираем несохранённый ввод
+  if (noteHasUnsavedChanges || noteSaveTimer) return;
+
+  const domTitle = dom.notesTitleInput.value.trim();
+  const domTag = dom.notesTagInput.value;
+  const domText = dom.notesTextArea.value;
+  let domUpdated = false;
+  let picturesChanged = false;
+  if (prev) {
+    const prevPics = Array.isArray(prev.pictures) ? prev.pictures : [];
+    const curPics = Array.isArray(current.pictures) ? current.pictures : [];
+    picturesChanged = prevPics.length !== curPics.length || prevPics.some((p, i) => p !== curPics[i]);
+  }
+  const pinnedChanged = !prev || Boolean(prev.pinned) !== Boolean(current.pinned);
+  if (domTitle !== (current.title || "") || domTag !== (current.tag || "") || domText !== (current.text || "")) {
+    const selectionStart = dom.notesTextArea.selectionStart;
+    const selectionEnd = dom.notesTextArea.selectionEnd;
+    const wasFocused = document.activeElement === dom.notesTextArea;
+    dom.notesTitleInput.value = current.title || "";
+    dom.notesTagInput.value = current.tag || "";
+    dom.notesTextArea.value = current.text || "";
+    if (wasFocused) {
+      const maxLen = dom.notesTextArea.value.length;
+      dom.notesTextArea.setSelectionRange(Math.min(selectionStart, maxLen), Math.min(selectionEnd, maxLen));
+    }
+    domUpdated = true;
+  }
+  showPictures(current);
+  updateNotePinButtonUi(Boolean(current.pinned));
+  updateNoteStatsAndProgress(current.text || "");
+  if (!dom.notesTagsPopover.hidden) renderNoteTagChips(dom.notesTagInput, dom.notesQuickTagChips);
+  if (noteEditorMode === "preview" || noteEditorMode === "split") renderActiveNotePreview();
+  if (!dom.notesFindBar.hidden && noteFindQuery) runNoteFind(false);
+  if (domUpdated || picturesChanged || pinnedChanged) {
+    setNoteSaveStatus("Сохранено", "saved");
+    showToast("Заметка обновлена из облака");
   }
 }
 

@@ -210,7 +210,13 @@ async function updateMovieField(id, patch) {
   const updated = { ...prev, ...patch, ratingScale: 10, updatedAt: nowIso() };
   movies[idx] = updated;
   const saved = await persistPutItem("movies", updated, movies);
-  if (!saved) showToast("Не хватило места в хранилище. Сделай JSON-бэкап.");
+  if (!saved) {
+    const curIdx = movies.findIndex((m) => m.id === id);
+    if (curIdx !== -1 && movies[curIdx] === updated) movies[curIdx] = prev;
+    showToast("Не хватило места в хранилище. Сделай JSON-бэкап.");
+    renderAll();
+    return;
+  }
 
   refreshItemInUi(updated, patch, true);
 }
@@ -356,9 +362,16 @@ async function handleDeleteMovie() {
   const idx = movies.findIndex((m) => m.id === id);
   if (idx === -1) return;
 
-  const deleted = { ...movies[idx], deletedAt: nowIso(), updatedAt: nowIso() };
+  const prev = movies[idx];
+  const deleted = { ...prev, deletedAt: nowIso(), updatedAt: nowIso() };
   movies[idx] = deleted;
-  await persistPutItem("movies", deleted, movies);
+  const saved = await persistPutItem("movies", deleted, movies);
+  if (!saved) {
+    const curIdx = movies.findIndex((m) => m.id === prev.id);
+    if (curIdx !== -1 && movies[curIdx] === deleted) movies[curIdx] = prev;
+    showToast("Не хватило места в хранилище. Сделай JSON-бэкап.");
+    return;
+  }
   renderAll();
   closeMovieModal();
 

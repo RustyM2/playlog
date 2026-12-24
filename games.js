@@ -199,7 +199,13 @@ async function updateGameField(id, patch) {
   const updated = { ...prev, ...nextPatch, ratingScale: 10, updatedAt: nowIso() };
   games[idx] = updated;
   const saved = await persistPutItem("games", updated, games);
-  if (!saved) showToast("Не хватило места в хранилище. Сделай JSON-бэкап.");
+  if (!saved) {
+    const curIdx = games.findIndex((g) => g.id === id);
+    if (curIdx !== -1 && games[curIdx] === updated) games[curIdx] = prev;
+    showToast("Не хватило места в хранилище. Сделай JSON-бэкап.");
+    renderAll();
+    return;
+  }
 
   refreshItemInUi(updated, nextPatch, false);
 }
@@ -339,9 +345,16 @@ async function handleDeleteGame() {
   const idx = games.findIndex((g) => g.id === id);
   if (idx === -1) return;
 
-  const deleted = { ...games[idx], deletedAt: nowIso(), updatedAt: nowIso() };
+  const prev = games[idx];
+  const deleted = { ...prev, deletedAt: nowIso(), updatedAt: nowIso() };
   games[idx] = deleted;
-  await persistPutItem("games", deleted, games);
+  const saved = await persistPutItem("games", deleted, games);
+  if (!saved) {
+    const curIdx = games.findIndex((g) => g.id === prev.id);
+    if (curIdx !== -1 && games[curIdx] === deleted) games[curIdx] = prev;
+    showToast("Не хватило места в хранилище. Сделай JSON-бэкап.");
+    return;
+  }
   renderAll();
   closeGameModal();
 

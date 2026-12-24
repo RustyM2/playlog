@@ -220,7 +220,13 @@ async function updateBookField(id, patch) {
   }
   books[idx] = next;
   const saved = await persistPutItem("books", next, books);
-  if (!saved) showToast("Не хватило места в хранилище. Сделай JSON-бэкап.");
+  if (!saved) {
+    const curIdx = books.findIndex((b) => b.id === id);
+    if (curIdx !== -1 && books[curIdx] === next) books[curIdx] = prev;
+    showToast("Не хватило места в хранилище. Сделай JSON-бэкап.");
+    renderAll();
+    return;
+  }
 
   refreshItemInUi(next, patch, "books");
 }
@@ -356,9 +362,16 @@ async function handleDeleteBook() {
   const idx = books.findIndex((b) => b.id === id);
   if (idx === -1) return;
 
-  const deleted = { ...books[idx], deletedAt: nowIso(), updatedAt: nowIso() };
+  const prev = books[idx];
+  const deleted = { ...prev, deletedAt: nowIso(), updatedAt: nowIso() };
   books[idx] = deleted;
-  await persistPutItem("books", deleted, books);
+  const saved = await persistPutItem("books", deleted, books);
+  if (!saved) {
+    const curIdx = books.findIndex((b) => b.id === prev.id);
+    if (curIdx !== -1 && books[curIdx] === deleted) books[curIdx] = prev;
+    showToast("Не хватило места в хранилище. Сделай JSON-бэкап.");
+    return;
+  }
   renderAll();
   closeBookModal();
 

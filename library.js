@@ -5,8 +5,10 @@ function purgeRecord(item, time = nowIso()) {
 }
 
 function recordKey(item) {
-  return JSON.stringify([item.title.trim().toLowerCase(), item.gameType, item.mediaType,
-    item.releaseYear, item.platform, item.era, item.folderId, item.link || ""]);
+  const safe = item && typeof item === "object" ? item : {};
+  return JSON.stringify([String(safe.title || "").trim().toLowerCase(), safe.gameType, safe.mediaType,
+    safe.releaseYear, safe.platform, safe.era, safe.folderId, safe.link || "",
+    String(safe.author || "").trim().toLowerCase(), String(safe.category || "").trim().toLowerCase()]);
 }
 
 function cleanSeasons(list) {
@@ -29,13 +31,28 @@ async function commitCloudLibrary(db, api, uid, payload) {
       const items = mergeRecords(payload[libraryKeys[i]], snapshots[i].data()?.items, normalize);
       tx.set(refs[i], sanitizeForFirestore({items: libraryKeys[i]==="notes" ? items.map(cloudNote) : stripLocalCoversForCloud(items)}));
     });
+    const metaData = snapshots[libraryKeys.length].data() || {};
+    const mergedFolders = mergeMusicFolders(payload.musicFolders, metaData.musicFolders);
     tx.set(refs[libraryKeys.length], sanitizeForFirestore({
-      version: payload.version, updatedAt: payload.updatedAt, musicFolders: payload.musicFolders
+      version: payload.version, updatedAt: payload.updatedAt, musicFolders: mergedFolders
     }));
   });
 }
 
-function writeTransaction(keys, write) {
+async function ensureDbReady() {
+  if (!usingIndexedDB) return false;
+  if (dbInstance) return true;
+  try {
+    dbInstance = await openDatabase();
+    return Boolean(dbInstance);
+  } catch (e) {
+    console.error("[PlayLog IDB] reopen failed:", e);
+    return false;
+  }
+}
+
+async function writeTransaction(keys, write) {
+  if (usingIndexedDB && !dbInstance) dbInstance = await openDatabase();
   return new Promise((resolve, reject) => {
     const tx = dbInstance.transaction(keys, "readwrite");
     tx.oncomplete = resolve;
@@ -44,16 +61,41 @@ function writeTransaction(keys, write) {
   });
 }
 
+function restoreLocalStorageSnapshot(entries) {
+  for (const [key, prev] of Object.entries(entries)) {
+    try {
+      if (prev === null || prev === undefined) localStorage.removeItem(key);
+      else localStorage.setItem(key, prev);
+    } catch {
+      // Игнорируем ошибку отката в приватном режиме
+    }
+  }
+}
+
 async function persistLibrary(skipCloud = false) {
   try {
     const data = {games, movies, music, books, notes};
-    await writeTransaction(libraryKeys, tx => {
+    if (usingIndexedDB) {
+      if (!await ensureDbReady()) throw new Error("IndexedDB unavailable");
+      await writeTransaction(libraryKeys, tx => {
+        for (const key of libraryKeys) {
+          const store = tx.objectStore(key);
+          store.clear();
+          data[key].forEach(item => store.put(item));
+        }
+      });
+    } else {
+      const previous = {};
       for (const key of libraryKeys) {
-        const store = tx.objectStore(key);
-        store.clear();
-        data[key].forEach(item => store.put(item));
+        const lsKey = getLsKeyForSection(key);
+        previous[lsKey] = getLsFlag(lsKey);
+        previous[lsKey + "_pending"] = getLsFlag(lsKey + "_pending");
+        if (!await saveListToLocalStorage(lsKey, data[key])) {
+          restoreLocalStorageSnapshot(previous);
+          throw new Error(`localStorage save failed for ${key}`);
+        }
       }
-    });
+    }
     if (!skipCloud) scheduleCloudPush();
     return true;
   } catch (e) {
@@ -64,8 +106,16 @@ async function persistLibrary(skipCloud = false) {
 }
 
 async function saveSnapshot(label, daily = false) {
+  if (!usingIndexedDB) {
+    if (!daily) showToast("Резервный режим: локальная копия не создаётся. Операция продолжена.");
+    return true;
+  }
   try {
     if (daily && getLsFlag("lastAutoSnapshot") === getLocalIsoDate()) return true;
+    if (!await ensureDbReady()) {
+      showToast(daily ? "Не удалось создать автокопию" : "Не удалось открыть базу для локальной копии. Операция остановлена.");
+      return false;
+    }
     const list = await new Promise((resolve,reject)=>{
       const req = dbInstance.transaction("snapshots").objectStore("snapshots").openCursor();
       const summaries = [];
@@ -146,7 +196,7 @@ function combineSection(list, additions) {
   const keys = new Set(list.filter(i=>!i.deletedAt && i.title).map(recordKey));
   const result = [...list];
   for (const item of additions) {
-    if (item.deletedAt || ids.has(item.id)) continue;
+    if (!item || typeof item !== "object" || item.deletedAt || ids.has(item.id)) continue;
     const key = recordKey(item);
     if (!("text" in item) && keys.has(key)) continue;
     result.push(item);

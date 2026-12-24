@@ -264,7 +264,7 @@ async function persistPutItem(section, item, allSectionItems, options = {}) {
       console.error(`[PlayLog IDB] persistPutItem(${section}) failed:`, err);
     }
   }
-  if (!usingIndexedDB) {
+  if (!saved) {
     saved = await saveListToLocalStorage(getLsKeyForSection(section), allSectionItems);
   }
   if (saved && !options.skipCloudSync && typeof scheduleCloudPush === "function") {
@@ -280,13 +280,14 @@ async function persistAllItems(section, allSectionItems, options = {}) {
     try {
       if (!dbInstance) dbInstance = await openDatabase();
       await idbSaveAll(dbInstance, storeName, allSectionItems);
-      setLsFlag(section === "movies" ? MOVIES_SEEDED_KEY : IDB_MIGRATED_KEY, "1");
+      const migratedFlag = section === "movies" ? MOVIES_SEEDED_KEY : section === "games" ? IDB_MIGRATED_KEY : `${section}_migrated`;
+      setLsFlag(migratedFlag, "1");
       saved = true;
     } catch (err) {
       console.error(`[PlayLog IDB] persistAllItems(${section}) failed:`, err);
     }
   }
-  if (!usingIndexedDB) {
+  if (!saved) {
     saved = await saveListToLocalStorage(getLsKeyForSection(section), allSectionItems);
   }
   if (saved && !options.skipCloudSync && typeof scheduleCloudPush === "function") {
