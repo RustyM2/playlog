@@ -4,12 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#0f1115" id="themeColorMeta">
-  <title>PlayLog — Личный трекер игр и кино</title>
+  <title>PlayLog — Моя коллекция</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?build=19">
 </head>
 <body>
   <header class="topbar">
@@ -55,6 +55,7 @@
               <span>Обзор</span>
             </span>
           </button>
+          <button class="sidebar-nav-btn" id="memories" type="button">↻　Вспомнить</button>
           <nav class="sidebar-nav" id="sidebarNav">
             <button class="sidebar-nav-btn active" type="button" data-section="games">
               <span class="sidebar-item-label">
@@ -84,6 +85,7 @@
               </span>
               <span class="mode-count" id="sidebarBooksCount">0</span>
             </button>
+            <button id="findsNav" class="sidebar-nav-btn" type="button" data-section="finds"><span>◇　Находки</span><span class="mode-count" id="findCount"></span></button>
             <button class="sidebar-nav-btn" type="button" data-section="notes">
               <span class="sidebar-item-label">
                 <svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
@@ -103,13 +105,7 @@
             </span>
             <span class="switch-pill" aria-hidden="true"><span class="switch-thumb"></span></span>
           </button>
-          <button class="sidebar-toggle-row" id="postersToggleBtn" type="button" role="switch" aria-checked="false">
-            <span class="sidebar-item-label">
-              <svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="9.5" cy="9.5" r="1.5"/><path d="M20 15l-4.5-4.5L7 19"/></svg>
-              <span>Только обложки</span>
-            </span>
-            <span class="switch-pill" aria-hidden="true"><span class="switch-thumb"></span></span>
-          </button>
+          <label class="sidebar-toggle-row">Размер обложек<input id="sizeControl" type="range" min="128" max="380" step="5" style="width:100px"></label>
         </div>
       </div>
 
@@ -186,6 +182,7 @@
     </div>
 
     <!-- Двухпанельное рабочее пространство «Заметки» -->
+    <section id="findsWorkspace" hidden></section>
     <section class="notes-workspace" id="notesWorkspace" hidden aria-label="Заметки">
       <aside class="notes-sidebar" id="notesSidebar" aria-label="Список заметок">
         <div class="notes-sidebar-top">
@@ -392,6 +389,7 @@
 
           <div class="view-switch" id="viewSwitchGroup" role="group" aria-label="Режим отображения">
             <button class="view-btn active" id="viewGridBtn" type="button">Карточки</button>
+            <button class="view-btn" id="showcase" type="button">Витрина</button>
             <button class="view-btn" id="viewTableBtn" type="button">Таблица</button>
           </div>
         </div>
@@ -1082,7 +1080,7 @@
         <h2 id="randomModalTitle">Случайный выбор</h2>
         <button class="icon-close" id="closeRandomModalBtn" type="button" aria-label="Закрыть">&times;</button>
       </div>
-      <div class="modal-body" id="randomModalBody"></div>
+      <div class="modal-body" id="randomModalBody"></div><button class="btn btn-secondary" id="randomMemory" type="button">Что вспомнить?</button>
     </div>
   </div>
 
@@ -1174,10 +1172,14 @@ Disco Elysium"
             <label class="btn btn-ghost file-label" for="importJsonInput">Импорт JSON</label>
             <input id="importJsonInput" type="file" accept=".json,application/json" hidden>
           </div>
-          <div id="snapshots"></div>
+          <p>Загруженные обложки, изображения и версии заметок остаются на устройстве. Для переноса сохрани полный JSON. Ссылки на внешние изображения требуют доступа к источнику.</p><div id="snapshots"></div>
         </div>
 
         <div class="settings-block">
+          <div id="updateControls" hidden>
+            <button id="checkUpdates" class="btn btn-secondary" type="button">Проверить обновления</button>
+            <p id="updateStatus" class="field-hint" role="status"></p>
+          </div>
           <h3>Ключи API для поиска обложек (необязательно)</h3>
           <p class="field-hint">
             Для игр по умолчанию работает база Steam / CheapShark, для кино — iTunes. Ключи RAWG и TMDB
@@ -1323,18 +1325,26 @@ Disco Elysium"
 
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
-  <script src="data.js" defer></script>
-  <script src="storage.js" defer></script>
-  <script src="ui.js" defer></script>
-  <script src="games.js" defer></script>
-  <script src="movies.js" defer></script>
-  <script src="music.js" defer></script>
-  <script src="books.js" defer></script>
-  <script src="notes.js" defer></script>
-  <script src="backup.js" defer></script>
-  <script src="sync.js" defer></script>
-  <script src="library.js" defer></script>
-  <script src="explore.js" defer></script>
-  <script src="app.js" defer></script>
+  <script src="data.js?build=19" defer></script>
+  <script src="storage.js?build=19" defer></script>
+  <script src="ui.js?build=19" defer></script>
+  <script src="games.js?build=19" defer></script>
+  <script src="movies.js?build=19" defer></script>
+  <script src="music.js?build=19" defer></script>
+  <script src="books.js?build=19" defer></script>
+  <script src="notes.js?build=19" defer></script>
+  <script src="backup.js?build=19" defer></script>
+  <script src="sync.js?build=19" defer></script>
+  <script src="library.js?build=19" defer></script>
+  <script src="explore.js?build=19" defer></script>
+  <script src="finds.js?build=19" defer></script>
+  <script src="media.js?build=19" defer></script>
+  <aside id="updateNotice" role="status" hidden>
+    <span>Доступно обновление PlayLog</span>
+    <button id="installUpdate" class="btn btn-primary btn-compact" type="button">Обновить</button>
+    <button id="laterUpdate" class="btn btn-ghost btn-compact" type="button">Позже</button>
+  </aside>
+  <script src="updates.js?build=19" defer></script>
+  <script src="app.js?build=19" defer></script>
 </body>
 </html>

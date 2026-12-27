@@ -24,6 +24,7 @@ function openDatabase() {
       if (!db.objectStoreNames.contains(BOOKS_STORE_NAME)) {
         db.createObjectStore(BOOKS_STORE_NAME, { keyPath: "id" });
       }
+      if (!db.objectStoreNames.contains("finds")) db.createObjectStore("finds", {keyPath:"id"});
       if (!db.objectStoreNames.contains(NOTES_STORE_NAME)) {
         db.createObjectStore(NOTES_STORE_NAME, { keyPath: "id" });
       }
@@ -37,8 +38,7 @@ function openDatabase() {
       resolve(db);
     };
     request.onblocked = () => {
-      console.error("[PlayLog IDB] openDatabase blocked: close other tabs if upgrade is pending");
-      reject(new Error("IndexedDB open blocked"));
+      showToast("Закрой другие вкладки PlayLog, чтобы завершить обновление базы.");
     };
     request.onerror = () => {
       console.error("[PlayLog IDB] openDatabase error:", request.error);
@@ -83,8 +83,14 @@ function idbSaveAll(db, storeName, list) {
     }
     const tx = db.transaction(storeName, "readwrite");
     const store = tx.objectStore(storeName);
-    store.clear();
-    list.forEach((item) => store.put(item));
+    try {
+      store.clear();
+      list.forEach(item => store.put(item));
+    } catch (error) {
+      tx.abort();
+      reject(error);
+      return;
+    }
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error || new Error("IndexedDB saveAll aborted"));
@@ -121,7 +127,7 @@ async function initializeStorage() {
       if (!getLsFlag(lsKey + "_pending")) continue;
       const fallback = readLocalStorageList(lsKey);
       if (!fallback) continue;
-      const normalizer = {games: normalizeGameRecord, movies: normalizeMovieRecord, music: normalizeMusicRecord, books: normalizeBookRecord, notes: normalizeNoteRecord}[key];
+      const normalizer = {games: normalizeGameRecord, movies: normalizeMovieRecord, music: normalizeMusicRecord, books: normalizeBookRecord, finds: normalizeFind, notes: normalizeNoteRecord}[key];
       const current = await idbGetAll(dbInstance,key);
       await idbSaveAll(dbInstance,key,mergeRecords(current,fallback,normalizer));
       setLsFlag(lsKey + "_pending","");
@@ -206,7 +212,7 @@ async function initializeStorage() {
     setLsFlag("music_migrated", "1");
     setLsFlag("books_migrated", "1");
     setLsFlag("notes_migrated", "1");
-    return { games: loadedGames, movies: loadedMovies, music: loadedMusic, books: loadedBooks, notes: loadedNotes, migratedCount };
+    return { games: loadedGames, movies: loadedMovies, music: loadedMusic, books: loadedBooks, finds: (await idbGetAll(dbInstance,"finds")).map(normalizeFind), notes: loadedNotes, migratedCount };
   } catch (err) {
     console.error("[PlayLog IDB] initializeStorage failed, falling back to localStorage:", err);
     usingIndexedDB = false;
@@ -215,7 +221,7 @@ async function initializeStorage() {
       movies: legacyMovies ? legacyMovies.map((item) => normalizeMovieRecord(item)) : cloneList(DEFAULT_MOVIES),
       music: legacyMusic ? legacyMusic.map((item) => normalizeMusicRecord(item)) : [],
       books: legacyBooks ? legacyBooks.map((item) => normalizeBookRecord(item)) : [],
-      notes: legacyNotes ? legacyNotes.map((item) => normalizeNoteRecord(item)) : [],
+      finds: (readLocalStorageList("playlog_finds_v1")||[]).map(normalizeFind), notes: legacyNotes ? legacyNotes.map((item) => normalizeNoteRecord(item)) : [],
       migratedCount: 0
     };
   }
@@ -238,6 +244,7 @@ function getStoreNameForSection(section) {
   if (section === "movies") return MOVIES_STORE_NAME;
   if (section === "music") return MUSIC_STORE_NAME;
   if (section === "books") return BOOKS_STORE_NAME;
+  if(section==="finds") return "finds";
   if (section === "notes") return NOTES_STORE_NAME;
   return STORE_NAME;
 }
@@ -246,6 +253,7 @@ function getLsKeyForSection(section) {
   if (section === "movies") return MOVIES_STORAGE_KEY;
   if (section === "music") return MUSIC_STORAGE_KEY;
   if (section === "books") return BOOKS_STORAGE_KEY;
+  if(section==="finds") return "playlog_finds_v1";
   if (section === "notes") return NOTES_STORAGE_KEY;
   return STORAGE_KEY;
 }
@@ -357,7 +365,7 @@ function normalizeMusicFolders(rawFolders) {
     const id = String(f.id || "").trim();
     if (!name || !id || seen.has(id)) return;
     seen.add(id);
-    out.push({ id, name });
+    out.push({ id, name, updatedAt:toIsoTimestamp(f.updatedAt), deletedAt:toIsoTimestamp(f.deletedAt) });
   });
   return out;
 }
@@ -389,10 +397,10 @@ function dataUrlToBlob(dataUrl) {
 }
 
 function blobToDataUrl(blob) {
-  return new Promise((resolve) => {
+  return new Promise((resolve,reject) => {
     const reader = new FileReader();
-    reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
-    reader.onerror = () => resolve("");
+    reader.onload = () => reader.result ? resolve(reader.result) : reject(Error("Не удалось прочитать обложку"));
+    reader.onerror = reader.onabort = () => reject(Error("Не удалось прочитать обложку"));
     reader.readAsDataURL(blob);
   });
 }
@@ -456,7 +464,7 @@ function normalizeGenreString(raw) {
 
 function isSafeExternalUrl(url) {
   if (!url || typeof url !== "string") return false;
-  return url.startsWith("https://") || url.startsWith("http://");
+  try { return /^https?:\/\//i.test(url) && Boolean(new URL(url).hostname); } catch { return false; }
 }
 
 function sanitizeCoverUrl(url) {
@@ -553,6 +561,7 @@ function normalizeGameRecord(item, forceLegacyScale = false) {
     updatedAt,
     deletedAt,
     universe: String(item.universe || "").trim(),
+    ...mediaFields(item),
     review: typeof item.review === "string" ? item.review.trim() : ""
   };
 }
@@ -598,6 +607,7 @@ function normalizeMovieRecord(item) {
     updatedAt,
     deletedAt,
     universe: String(item.universe || "").trim(),
+    ...mediaFields(item),
     review: typeof item.review === "string" ? item.review.trim() : ""
   };
 }
@@ -628,6 +638,7 @@ function normalizeMusicRecord(item) {
     updatedAt,
     deletedAt,
     universe: String(item.universe || "").trim(),
+    ...mediaFields(item),
     review: typeof item.review === "string" ? item.review.trim() : ""
   };
 }
@@ -665,6 +676,7 @@ function normalizeBookRecord(item) {
     link: safeLink,
     rating: normalizeRating(item.rating),
     ratingScale: 10,
+    ...mediaFields(item),
     review: typeof item.review === "string" ? item.review.trim() : "",
     cover: normalizeCoverValue(item.cover),
     coverPos: normalizeCoverPos(item.coverPos),
@@ -687,7 +699,7 @@ function normalizeNoteRecord(item) {
   return {
     id: String(safe.id || generateId("note")),
     title: typeof safe.title === "string" ? safe.title.trim() : "",
-    text: typeof safe.text === "string" ? safe.text.trim() : "",
+    text: typeof safe.text === "string" ? safe.text : "",
     remindAt: toIsoTimestamp(safe.remindAt),
     folder: String(safe.folder || ""),
     pictures: cleanPictures(safe.pictures),
@@ -746,7 +758,8 @@ function formatDateRu(isoDate) {
 
 function escapeCsvCell(value) {
   const str = String(value === null || value === undefined ? "" : value);
-  return `"${str.replaceAll('"', '""')}"`;
+  const prefix=/^[=+@\t\r-]/.test(str)?String.fromCharCode(39):"";
+  return `"${prefix}${str.replaceAll('"', '""')}"`;
 }
 
 function downloadFile(content, filename, mimeType) {

@@ -79,7 +79,7 @@ function initNotesWorkspace() {
 
   // Кнопка «← Назад» на мобильных
   dom.notesBackBtn.addEventListener("click", async () => {
-    await flushNoteAutosave();
+    if (!await savePendingNotes()) return;
     noteMobileEditorOpen = false;
     updateNotesMobileView();
   });
@@ -95,9 +95,9 @@ function initNotesWorkspace() {
   dom.notesPinBtn.addEventListener("click", async () => {
     const note = findActiveNoteById(activeNoteId);
     if (!note) return;
-    await flushNoteAutosave();
+    if (!await savePendingNotes()) return;
     const nextPinned = !Boolean(note.pinned);
-    await updateNoteField(note.id, { pinned: nextPinned });
+    if (await updateNoteField(note.id, { pinned: nextPinned }) === false) return;
     updateNotePinButtonUi(nextPinned);
     renderNotesList();
     showToast(nextPinned ? "Заметка закреплена" : "Заметка откреплена");
@@ -266,7 +266,7 @@ function renderNotesWorkspace() {
   }
 
   renderNotesList();
-  renderActiveNoteEditor();
+  if (!noteHasUnsavedChanges && !pendingNoteWrite) renderActiveNoteEditor();
   applyNoteEditorModeClasses();
   updateNotesMobileView();
 }
@@ -386,7 +386,7 @@ function buildNoteListItemElement(note) {
   pinBadge.addEventListener("click", async (e) => {
     e.stopPropagation();
     const nextPinned = !Boolean(note.pinned);
-    await updateNoteField(note.id, { pinned: nextPinned });
+    if (await updateNoteField(note.id, { pinned: nextPinned }) === false) return;
     if (note.id === activeNoteId) updateNotePinButtonUi(nextPinned);
     renderNotesList();
     showToast(nextPinned ? "Заметка закреплена" : "Заметка откреплена");
@@ -519,8 +519,8 @@ function getNotePlainPreview(rawText) {
 // ==========================================
 
 async function selectNote(id) {
-  if (activeNoteId && activeNoteId !== id) {
-    await flushNoteAutosave();
+  if (activeNoteId) {
+    if (!await savePendingNotes()) return;
   }
   const note = findActiveNoteById(id);
   if (!note) return;
@@ -700,7 +700,22 @@ function scheduleNoteAutosave() {
   }, NOTES_AUTOSAVE_DELAY_MS);
 }
 
-async function flushNoteAutosave(showSavedToast = false) {
+let pendingNoteWrite = null;
+async function savePendingNotes() {
+  if (pendingNoteWrite) await pendingNoteWrite;
+  if (noteHasUnsavedChanges) await flushNoteAutosave();
+  return !noteHasUnsavedChanges && !pendingNoteWrite;
+}
+
+function flushNoteAutosave(showSavedToast = false) {
+  if (pendingNoteWrite) {
+    return pendingNoteWrite.then(() => noteHasUnsavedChanges ? flushNoteAutosave(showSavedToast) : undefined);
+  }
+  pendingNoteWrite = writeNoteDraft(showSavedToast).finally(() => { pendingNoteWrite = null; });
+  return pendingNoteWrite;
+}
+
+async function writeNoteDraft(showSavedToast) {
   if (noteSaveTimer) {
     clearTimeout(noteSaveTimer);
     noteSaveTimer = null;
@@ -767,7 +782,7 @@ async function flushNoteAutosave(showSavedToast = false) {
 async function createNewNoteAndEdit() {
   initNotesWorkspace();
   if (activeNoteId) {
-    await flushNoteAutosave();
+    if (!await savePendingNotes()) return;
   }
 
   const now = nowIso();
@@ -783,13 +798,16 @@ async function createNewNoteAndEdit() {
     deletedAt: null
   };
 
+  if (!await persistPutItem("notes", payload, [payload,...notes])) {
+    showToast("Не удалось сохранить заметку в хранилище.");
+    return;
+  }
   notes.unshift(payload);
   activeNoteId = payload.id;
   noteMobileEditorOpen = true;
   noteHasUnsavedChanges = false;
 
-  const saved = await persistPutItem("notes", payload, notes);
-  if (!saved) showToast("Не удалось сохранить заметку в хранилище.");
+
 
   if (noteEditorMode === "preview") {
     noteEditorMode = "edit";
@@ -815,7 +833,11 @@ async function updateNoteField(id, patch) {
   const updated = { ...prev, ...patch, updatedAt: nowIso() };
   notes[idx] = updated;
   const saved = await persistPutItem("notes", updated, notes);
-  if (!saved) showToast("Не хватило места в хранилище. Сделай JSON-бэкап.");
+  if (!saved) {
+    if (notes[idx] === updated) notes[idx] = prev;
+    showToast("Не удалось сохранить изменение заметки.");
+    return false;
+  }
 
   renderStatsSummary();
   renderSidebarState();
@@ -831,17 +853,12 @@ function handleDeleteActiveNote() {
     `Заметка «${label}» будет перемещена в корзину.`,
     "В корзину",
     async () => {
-      if (noteSaveTimer) {
-        clearTimeout(noteSaveTimer);
-        noteSaveTimer = null;
-      }
-      noteHasUnsavedChanges = false;
+      if (!await savePendingNotes()) return;
 
       const idx = notes.findIndex((n) => n.id === note.id);
       if (idx === -1) return;
       const deleted = { ...notes[idx], deletedAt: nowIso(), updatedAt: nowIso() };
-      notes[idx] = deleted;
-      await persistPutItem("notes", deleted, notes);
+      if (!await persistRecordChange("notes", notes, idx, deleted)) return;
 
       activeNoteId = null;
       noteMobileEditorOpen = false;
@@ -849,11 +866,11 @@ function handleDeleteActiveNote() {
       renderAll();
 
       showUndoToast(`Удалено: ${deleted.title || "заметка"}`, async () => {
+        if (!await savePendingNotes()) return;
         const restoreIdx = notes.findIndex((n) => n.id === deleted.id);
         if (restoreIdx !== -1) {
           const restored = { ...notes[restoreIdx], deletedAt: null, updatedAt: nowIso() };
-          notes[restoreIdx] = restored;
-          await persistPutItem("notes", restored, notes);
+          if (!await persistRecordChange("notes", notes, restoreIdx, restored)) return;
           activeNoteId = restored.id;
           renderAll();
           showToast(`Восстановлено: ${restored.title || "заметка"}`);
@@ -947,17 +964,10 @@ function toggleChecklistLine(lineIndex, checked) {
   }
   updateSidebarCardLivePreview();
 
-  // Обновляем счётчик чекбоксов на карточке в списке и сразу сохраняем с дебаунсом в облако
-  const idx = notes.findIndex((n) => n.id === activeNoteId && !n.deletedAt);
-  if (idx !== -1) {
-    notes[idx] = { ...notes[idx], text: updatedText, updatedAt: nowIso() };
-    noteHasUnsavedChanges = false;
-    setNoteSaveStatus("Сохраняю…", "saving");
-    persistPutItem("notes", notes[idx], notes).then((saved) => {
-      setNoteSaveStatus(saved ? "Сохранено" : "Ошибка сохранения", saved ? "saved" : "error");
-      updateSidebarCardChecklistBadge(activeNoteId, updatedText);
-    });
-  }
+  const noteId = activeNoteId;
+  noteHasUnsavedChanges = true;
+  setNoteSaveStatus("Сохраняю…", "saving");
+  flushNoteAutosave().then(() => updateSidebarCardChecklistBadge(noteId, updatedText));
 }
 
 function updateSidebarCardChecklistBadge(noteId, text) {

@@ -1,4 +1,4 @@
-const libraryKeys = ["games", "movies", "music", "books", "notes"];
+const libraryKeys = ["games", "movies", "music", "books", "notes", "finds"];
 
 function purgeRecord(item, time = nowIso()) {
   return {id: item.id, purged: true, deletedAt: time, updatedAt: time};
@@ -20,18 +20,60 @@ function cleanHistory(list) {
     .slice(0,5).map(({text, at}) => ({text, at: toIsoTimestamp(at, nowIso())})) : [];
 }
 
-async function commitCloudLibrary(db, api, uid, payload) {
-  const refs = [...libraryKeys, "meta"].map(key => api.doc(db, "users", uid, "data", key));
-  await api.runTransaction(db, async tx => {
-    const snapshots = await Promise.all(refs.map(ref => tx.get(ref)));
-    const normalizers = [normalizeGameRecord, normalizeMovieRecord, normalizeMusicRecord, normalizeBookRecord, normalizeNoteRecord];
-    normalizers.forEach((normalize, i) => {
-      const items = mergeRecords(payload[libraryKeys[i]], snapshots[i].data()?.items, normalize);
-      tx.set(refs[i], sanitizeForFirestore({items: libraryKeys[i]==="notes" ? items.map(cloudNote) : stripLocalCoversForCloud(items)}));
+// Legacy documents are the first page. Always read all pages before writing.
+function cloudPages(items,limit=720000){
+  const pages=[[]];
+  let bytes=0;
+  for(const item of items){
+    const size=new Blob([JSON.stringify(item)]).size+32;
+    if(size>limit)throw Error("Запись слишком велика для облака. Сохрани JSON.");
+    if(bytes+size>limit){pages.push([]);bytes=0}
+    pages.at(-1).push(item);bytes+=size;
+  }
+  if(pages.length>100)throw Error("Раздел слишком большой для облака");
+  return pages;
+}
+async function readCloudLibrary(tx,ref){
+  const snaps=await Promise.all([...libraryKeys,"meta","pagination"].map(key=>tx.get(ref(key))));
+  // A legacy client can rewrite the head without its page count.
+  const pagination=snaps.pop().data() || {};
+  const meta=snaps.pop().data(), data={};
+  await Promise.all(libraryKeys.map(async(key,i)=>{
+    const head=snaps[i].data(), count=head?.pages??pagination[key]??1;
+    if(!head && count>1) throw Error("Отсутствует начало раздела в облаке");
+    if(!Number.isInteger(count)||count<1||count>100)throw Error("Повреждён индекс облака");
+    const rest=await Promise.all(Array.from({length:count-1},(_,n)=>tx.get(ref(key+"-"+(n+1)))));
+    const parts=[head||{items:[]},...rest.map(s=>s.data())];
+    if(parts.some(p=>!Array.isArray(p?.items)))throw Error("Неполная копия в облаке");
+    const items=parts.flatMap(p=>p.items);
+    if(items.some(x=>!x?.id)) throw Error("В облачной записи нет идентификатора");
+    data[key]={items,count,present:!!head,parts};
+  }));
+  return {data,meta,pagination};
+}
+async function commitCloudLibrary(db,api,uid,payload){
+  const ref=key=>api.doc(db,"users",uid,"data",key);
+  await api.runTransaction(db,async tx=>{
+    const {data,meta,pagination}=await readCloudLibrary(tx,ref);
+    const index={};
+    const normalizers=[normalizeGameRecord,normalizeMovieRecord,normalizeMusicRecord,normalizeBookRecord,normalizeNoteRecord,normalizeFind];
+    libraryKeys.forEach((key,i)=>{
+      const items=mergeRecords(payload[key],data[key].items,normalizers[i]);
+      const safe=sanitizeForFirestore(key==="notes"?items.map(cloudNote):stripLocalCoversForCloud(items));
+      const pages=cloudPages(safe);
+      if (pages.length>1) index[key]=pages.length;
+      pages.forEach((rows,n)=>{
+        const page=n ? {items:rows} : {items:rows,pages:pages.length};
+        const old=data[key].parts[n];
+        if (data[key].present && old && old.pages===page.pages &&
+            JSON.stringify(old.items)===JSON.stringify(rows)) return;
+        tx.set(ref(n?key+"-"+n:key),page);
+      });
+      for(let n=pages.length;n<data[key].count;n++)tx.delete(ref(key+"-"+n));
     });
-    tx.set(refs[libraryKeys.length], sanitizeForFirestore({
-      version: payload.version, updatedAt: payload.updatedAt, musicFolders: payload.musicFolders
-    }));
+    if (JSON.stringify(index)!==JSON.stringify(pagination)) tx.set(ref("pagination"),index);
+    tx.set(ref("meta"),sanitizeForFirestore({version:payload.version,updatedAt:payload.updatedAt,
+      musicFolders:mergeMusicFolders(payload.musicFolders,meta?.musicFolders)}));
   });
 }
 
@@ -46,7 +88,7 @@ function writeTransaction(keys, write) {
 
 async function persistLibrary(skipCloud = false) {
   try {
-    const data = {games, movies, music, books, notes};
+    const data = {games, movies, music, books, notes, finds};
     await writeTransaction(libraryKeys, tx => {
       for (const key of libraryKeys) {
         const store = tx.objectStore(key);
@@ -80,7 +122,7 @@ async function saveSnapshot(label, daily = false) {
     });
     const group = list.filter(s => s.daily === daily).sort((a,b) => b.id.localeCompare(a.id));
     if (daily && group[0]?.day === getLocalIsoDate()) return true;
-    const snapshot = {id: nowIso(), label, daily, day: getLocalIsoDate(), games, movies, music, books, notes, musicFolders: getMusicFolders()};
+    const snapshot = {id: nowIso(), label, daily, day: getLocalIsoDate(), games, movies, music, books, notes, finds, musicFolders: getMusicFolders(true)};
     await writeTransaction(["snapshots"], tx => {
       const store = tx.objectStore("snapshots");
       store.put(snapshot);
@@ -107,8 +149,8 @@ async function listSnapshots() {
     btn.className = "btn btn-secondary";
     btn.textContent = "↓ " + s.label + " · " + new Date(s.id).toLocaleString("ru");
     btn.onclick = async () => {
-      const data = {version: 6, musicFolders: s.musicFolders};
-      for (const key of libraryKeys) data[key] = await serializeListForStorage(s[key] || []);
+      const data = {version: 7, musicFolders: s.musicFolders};
+      for (const key of libraryKeys) if (Array.isArray(s[key])) data[key] = await serializeListForStorage(s[key] || []);
       downloadFile(JSON.stringify(data), "PlayLog-" + s.day + ".json", "application/json");
     };
     box.append(btn,action("Найти запись для восстановления",()=>browseSnapshot(s)));
@@ -148,7 +190,7 @@ function combineSection(list, additions) {
   for (const item of additions) {
     if (item.deletedAt || ids.has(item.id)) continue;
     const key = recordKey(item);
-    if (!("text" in item) && keys.has(key)) continue;
+    if (!item.kind && !("text" in item) && keys.has(key)) continue;
     result.push(item);
     keys.add(key);
     ids.add(item.id);
@@ -163,12 +205,23 @@ function cloudNote(item) {
   return data;
 }
 
+async function persistRecordChange(section, list, index, item) {
+  const previous = list[index];
+  if (previous?.purged || previous?.id !== item.id) return false;
+  list[index] = item;
+  if (await persistPutItem(section, item, list)) return true;
+  if (list[index] === item) list[index] = previous;
+  showToast("Не удалось сохранить изменение. Проверь свободное место.");
+  return false;
+}
+
 async function saveFormRecord(section, payload, list) {
   const index = list.findIndex(item => item.id === payload.id);
   if (index < 0) {
     const duplicate = list.find(item => !item.deletedAt && item.title.trim().toLowerCase() === payload.title.trim().toLowerCase());
     if (duplicate && !window.confirm("«"+duplicate.title+"» уже есть в коллекции. Добавить ещё одну запись?")) return false;
   }
+  recordEvent(list[index],payload);
   const next = [...list];
   if (index < 0) next.unshift(payload);
   else next[index] = payload;

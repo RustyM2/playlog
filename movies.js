@@ -208,9 +208,15 @@ async function updateMovieField(id, patch) {
 
   const prev = movies[idx];
   const updated = { ...prev, ...patch, ratingScale: 10, updatedAt: nowIso() };
+  recordEvent(prev,updated);
   movies[idx] = updated;
   const saved = await persistPutItem("movies", updated, movies);
-  if (!saved) showToast("Не хватило места в хранилище. Сделай JSON-бэкап.");
+  if (!saved) {
+    if (movies[idx] === updated) movies[idx] = prev;
+    renderAll();
+    showToast("Изменение не сохранено. Проверь свободное место.");
+    return;
+  }
 
   refreshItemInUi(updated, patch, true);
 }
@@ -271,6 +277,7 @@ function openMovieModal(id) {
   dom.movieTotalEpisodesInput.value = existing && Number(existing.totalEpisodes) > 0 ? existing.totalEpisodes : "";
   dom.movieGenreInput.value = existing ? existing.genre || "" : "";
   dom.movieLinkInput.value = existing ? existing.link || "" : "";
+  prepareMedia("movie",existing);
   dom.movieReviewInput.value = existing ? existing.review || "" : "";
 
   renderQuickGenreChips("movies");
@@ -323,6 +330,7 @@ async function handleSaveMovie(e) {
   if (isSeries && Number(dom.movieTotalEpisodesInput.value)>0 && Number(dom.movieEpisodeInput.value)>Number(dom.movieTotalEpisodesInput.value)) return showToast("Серия выходит за пределы сезона");
   const now = nowIso();
   const payload = {
+    ...readMedia("movie"),
     id,
     title,
     cover: activeCover,
@@ -359,8 +367,7 @@ async function handleDeleteMovie() {
   if (idx === -1) return;
 
   const deleted = { ...movies[idx], deletedAt: nowIso(), updatedAt: nowIso() };
-  movies[idx] = deleted;
-  await persistPutItem("movies", deleted, movies);
+  if (!await persistRecordChange("movies", movies, idx, deleted)) return;
   renderAll();
   closeMovieModal();
 
@@ -368,8 +375,7 @@ async function handleDeleteMovie() {
     const restoreIdx = movies.findIndex((m) => m.id === id);
     if (restoreIdx === -1) return;
     const restored = { ...movies[restoreIdx], deletedAt: null, updatedAt: nowIso() };
-    movies[restoreIdx] = restored;
-    await persistPutItem("movies", restored, movies);
+    if (!await persistRecordChange("movies", movies, restoreIdx, restored)) return;
     renderAll();
     showToast("Удаление отменено");
   });

@@ -141,17 +141,18 @@ const CloudSyncAdapter = {
   },
 
   async initAuthListener() {
-    if (!this.isConfigured() || authListenerInitialized) return;
+    if (!usingIndexedDB || !this.isConfigured() || authListenerInitialized) return;
     authListenerInitialized = true;
     try {
       const { auth, authMod } = await ensureFirebase();
       authMod.onAuthStateChanged(auth, async (user) => {
         const wasSignedOut = !currentFirebaseUser;
+        if (pendingSyncRemotePayload && currentFirebaseUser?.uid !== user?.uid) closeSyncConflictModal();
         currentFirebaseUser = user || null;
 
         const meta = loadSyncMeta();
         if (user) {
-          if (meta.uid && meta.uid !== user.uid) meta.initialized = false;
+          if (meta.uid !== user.uid) {meta.initialized = false; meta.lastSyncAt=null;}
           meta.uid = user.uid;
           meta.userEmail = user.email || user.displayName || "";
         } else {
@@ -161,7 +162,7 @@ const CloudSyncAdapter = {
         saveSyncMeta(meta);
         updateSyncStatusUi();
 
-        if (user && wasSignedOut && typeof navigator !== "undefined" && navigator.onLine) {
+        if (user && (wasSignedOut || !meta.initialized) && typeof navigator !== "undefined" && navigator.onLine) {
           await handleSyncNow(true);
         }
       });
@@ -175,14 +176,14 @@ const CloudSyncAdapter = {
   async signInWithEmail(email, password) {
     const { auth, authMod } = await ensureFirebase();
     const cred = await authMod.signInWithEmailAndPassword(auth, email, password);
-    currentFirebaseUser = cred.user;
+    // The auth listener owns account changes and initiates the first sync.
     return cred.user;
   },
 
   async signUpWithEmail(email, password) {
     const { auth, authMod } = await ensureFirebase();
     const cred = await authMod.createUserWithEmailAndPassword(auth, email, password);
-    currentFirebaseUser = cred.user;
+    // The auth listener owns account changes and initiates the first sync.
     return cred.user;
   },
 
@@ -190,7 +191,7 @@ const CloudSyncAdapter = {
     const { auth, authMod } = await ensureFirebase();
     const provider = new authMod.GoogleAuthProvider();
     const cred = await authMod.signInWithPopup(auth, provider);
-    currentFirebaseUser = cred.user;
+    // The auth listener owns account changes and initiates the first sync.
     return cred.user;
   },
 
@@ -210,36 +211,23 @@ const CloudSyncAdapter = {
 
   async pullSnapshot() {
     if (!currentFirebaseUser) return null;
-    const { db, fsMod } = await ensureFirebase();
     const uid = currentFirebaseUser.uid;
-    const keys = ["games", "movies", "music", "books", "notes", "meta"];
-
-    const snaps = await Promise.all(
-      keys.map((key) => fsMod.getDoc(fsMod.doc(db, "users", uid, "data", key)))
-    );
-
-    const hasAny = snaps.some((s) => s.exists());
-    if (!hasAny) return null;
-
-    const [gamesSnap, moviesSnap, musicSnap, booksSnap, notesSnap, metaSnap] = snaps;
-    const metaData = metaSnap.exists() ? metaSnap.data() : {};
-
-    return {
-      version: metaData.version || 4,
-      updatedAt: metaData.updatedAt || nowIso(),
-      games: gamesSnap.exists() && Array.isArray(gamesSnap.data().items) ? gamesSnap.data().items : [],
-      movies: moviesSnap.exists() && Array.isArray(moviesSnap.data().items) ? moviesSnap.data().items : [],
-      music: musicSnap.exists() && Array.isArray(musicSnap.data().items) ? musicSnap.data().items : [],
-      books: booksSnap.exists() && Array.isArray(booksSnap.data().items) ? booksSnap.data().items : [],
-      notes: notesSnap.exists() && Array.isArray(notesSnap.data().items) ? notesSnap.data().items : [],
-      musicFolders: Array.isArray(metaData.musicFolders) ? metaData.musicFolders : []
-    };
+    const { db, fsMod } = await ensureFirebase();
+    if (uid !== currentFirebaseUser?.uid) throw Error("Аккаунт изменился");
+    const ref=key=>fsMod.doc(db,"users",uid,"data",key);
+    const {data,meta}=await fsMod.runTransaction(db,tx=>readCloudLibrary(tx,ref));
+    if(!meta&&!libraryKeys.some(key=>data[key].present))return null;
+    const result={version:meta?.version||4,updatedAt:meta?.updatedAt||nowIso(),
+      musicFolders:normalizeMusicFolders(meta?.musicFolders)};
+    for(const key of libraryKeys)if(data[key].present)result[key]=data[key].items;
+    return result;
   },
 
   async pushSnapshot(payload) {
     if (!currentFirebaseUser) return false;
-    const { db, fsMod } = await ensureFirebase();
     const uid = currentFirebaseUser.uid;
+    const { db, fsMod } = await ensureFirebase();
+    if (uid !== currentFirebaseUser?.uid) throw Error("Аккаунт изменился");
 
     await commitCloudLibrary(db, fsMod, uid, payload);
     return true;
@@ -272,14 +260,15 @@ function isLocalCoverValue(cover) {
  */
 async function buildSyncedPayload() {
   return {
-    version: 4,
+    version: 7,
     updatedAt: nowIso(),
     games: stripLocalCoversForCloud(games),
     movies: stripLocalCoversForCloud(movies),
     music: stripLocalCoversForCloud(music),
     books: stripLocalCoversForCloud(books),
+    finds: stripLocalCoversForCloud(finds),
     notes: notes.map((n) => sanitizeForFirestore(cloudNote(n))),
-    musicFolders: getMusicFolders()
+    musicFolders: getMusicFolders(true)
   };
 }
 
@@ -311,11 +300,15 @@ function mergeRecords(localItems, remoteItems, normalizer) {
     const remoteUpdated = Math.max(toTimestampMs(remote.updatedAt), toTimestampMs(remote.deletedAt));
 
     if (remote.purged || local.purged) {
-      if (remoteUpdated >= localUpdated) map.set(remote.id, remote);
-    } else if (remoteUpdated >= localUpdated) {
+      if (remoteUpdated > localUpdated || (remoteUpdated === localUpdated && remote.purged)) map.set(remote.id, remote);
+    } else if (remoteUpdated > localUpdated || (remoteUpdated === localUpdated && (!local.deletedAt || remote.deletedAt))) {
+      // An older app cannot deliberately clear fields it never sent.
+      for (const field of ["description","plot","events","creator","mediaYear","albums","tracks"]) {
+        if (!(field in raw) && field in local) remote[field] = local[field];
+      }
       const preservedCover = !remote.cover && isLocalCoverValue(local.cover) ? local.cover : remote.cover;
       if ("text" in remote) map.set(remote.id, {...remote, pictures:local.pictures, history:local.history});
-      else map.set(remote.id, { ...remote, cover: preservedCover });
+      else map.set(remote.id, { ...remote, cover: preservedCover, ...(preservedCover && !remote.cover ? {coverPos:local.coverPos,coverZoom:local.coverZoom}: {}) });
     }
   });
 
@@ -326,7 +319,9 @@ function mergeMusicFolders(localFolders, remoteFolders) {
   const map = new Map();
   normalizeMusicFolders(localFolders).forEach((f) => map.set(f.id, f));
   normalizeMusicFolders(remoteFolders).forEach((f) => {
-    if (!map.has(f.id)) map.set(f.id, f);
+    const old=map.get(f.id);
+    if (!old || toTimestampMs(f.updatedAt)>toTimestampMs(old.updatedAt) ||
+        (f.deletedAt && toTimestampMs(f.deletedAt)>=toTimestampMs(old.updatedAt))) map.set(f.id,f);
   });
   return Array.from(map.values());
 }
@@ -345,50 +340,76 @@ function closeSyncConflictModal() {
   closeModalAndRestoreFocus(dom.syncConflictModal);
 }
 
+function mergeCloudData(remote, replace) {
+  const local={games,movies,music,books,notes,finds};
+  const normalize={games:normalizeGameRecord,movies:normalizeMovieRecord,books:normalizeBookRecord,
+    music:normalizeMusicRecord,notes:normalizeNoteRecord,finds:normalizeFind};
+  const next={};
+  for (const key of libraryKeys) {
+    if (!Array.isArray(remote[key])) { next[key]=local[key]; continue; }
+    if (!replace) {
+      next[key]=mergeRecords(local[key],remote[key],normalize[key]);
+      continue;
+    }
+    const originals=new Map(local[key].map(x=>[x.id,x]));
+    next[key]=remote[key].map(raw=>{
+      const item=normalize[key](raw);
+      const old=originals.get(item.id);
+      if (!old || item.purged) return item;
+      if (key==="notes") Object.assign(item,{pictures:old.pictures,history:old.history});
+      else if (!item.cover && isLocalCoverValue(old.cover)) {
+        Object.assign(item,{cover:old.cover,coverZoom:old.coverZoom,coverPos:old.coverPos});
+      }
+      return item;
+    });
+  }
+  return next;
+}
+
+async function applyCloudData(remote,replace=false) {
+  const previous={games,movies,music,books,notes,finds};
+  // Compute the whole next state before touching any section.
+  const next=mergeCloudData(remote,replace);
+  ({games,movies,music,books,notes,finds}=next);
+  if (!await persistLibrary(true)) {
+    ({games,movies,music,books,notes,finds}=previous);
+    return false;
+  }
+  if (Array.isArray(remote.musicFolders)) {
+    settings.musicFolders=replace ? normalizeMusicFolders(remote.musicFolders)
+      : mergeMusicFolders(getMusicFolders(true),remote.musicFolders);
+    if (!getMusicFolders().some(f=>f.id===currentMusicFolder)) currentMusicFolder="all";
+    saveSettings(settings);
+  }
+  if (replace) revokeAllCoverObjectUrls();
+  if (currentSection!=="notes" || !noteHasUnsavedChanges) renderAll();
+  return true;
+}
+
 async function applySyncConflictResolution(mode) {
-  if (!pendingSyncRemotePayload) return;
-  const remote = pendingSyncRemotePayload;
-
-  if (mode === "replace") {
-    if (!await saveSnapshot("Перед загрузкой из облака")) return;
-    revokeAllCoverObjectUrls();
-    if (Array.isArray(remote.games)) games = remote.games.map((g) => normalizeGameRecord(g));
-    if (Array.isArray(remote.movies)) movies = remote.movies.map((m) => normalizeMovieRecord(m));
-    if (Array.isArray(remote.music)) music = remote.music.map((m) => normalizeMusicRecord(m));
-    if (Array.isArray(remote.books)) books = remote.books.map((b) => normalizeBookRecord(b));
-    if (Array.isArray(remote.notes)) notes = remote.notes.map((n) => normalizeNoteRecord(n));
-    if (Array.isArray(remote.musicFolders)) {
-      settings.musicFolders = normalizeMusicFolders(remote.musicFolders);
-      saveSettings(settings);
+  const remote=pendingSyncRemotePayload;
+  const uid=currentFirebaseUser?.uid;
+  if (!remote || !uid || syncInProgress) return;
+  syncInProgress=true;
+  try {
+    if (!await savePendingNotes()) return;
+    if (mode==="replace" && !await saveSnapshot("Перед загрузкой из облака")) return;
+    if (remote!==pendingSyncRemotePayload || uid!==currentFirebaseUser?.uid) return;
+    if (!await applyCloudData(remote,mode==="replace")) return;
+    if (mode==="merge") {
+      const payload=await buildSyncedPayload();
+      if (uid!==currentFirebaseUser?.uid || !await CloudSyncAdapter.pushSnapshot(payload)) return;
     }
-  } else {
-    games = mergeRecords(games, remote.games, normalizeGameRecord);
-    movies = mergeRecords(movies, remote.movies, normalizeMovieRecord);
-    music = mergeRecords(music, remote.music, normalizeMusicRecord);
-    books = mergeRecords(books, remote.books, normalizeBookRecord);
-    notes = mergeRecords(notes, remote.notes, normalizeNoteRecord);
-    if (Array.isArray(remote.musicFolders)) {
-      settings.musicFolders = mergeMusicFolders(getMusicFolders(), remote.musicFolders);
-      saveSettings(settings);
-    }
+    if (uid!==currentFirebaseUser?.uid) return;
+    saveSyncMeta({...loadSyncMeta(),uid,initialized:true,lastSyncAt:nowIso()});
+    closeSyncConflictModal();
+    updateSyncStatusUi();
+    showToast(mode==="replace" ? "Локальные данные заменены облачными" : "Данные объединены с облаком");
+  } catch (error) {
+    showToast(error?.message || "Ошибка синхронизации");
+  } finally {
+    syncInProgress=false;
   }
-
-  if (!await persistLibrary(true)) return;
-
-  const meta = loadSyncMeta();
-  meta.initialized = true;
-  meta.lastSyncAt = nowIso();
-  saveSyncMeta(meta);
-
-  if (mode === "merge") {
-    const payload = await buildSyncedPayload();
-    await CloudSyncAdapter.pushSnapshot(payload);
-  }
-
-  closeSyncConflictModal();
-  updateSyncStatusUi();
-  renderAll();
-  showToast(mode === "replace" ? "Локальные данные заменены облачными" : "Данные объединены с облаком");
 }
 
 // ==========================================
@@ -474,7 +495,7 @@ function closeSyncModal() {
 
 async function handleSyncNow(isAuto = false) {
   if (!usingIndexedDB) return;
-  if (syncInProgress) return;
+  if (syncInProgress || pendingSyncRemotePayload) return;
   if (typeof navigator !== "undefined" && !navigator.onLine) {
     if (!isAuto) showToast("Нет интернета — изменения сохраняются локально.");
     updateSyncStatusUi();
@@ -503,44 +524,27 @@ async function handleSyncNow(isAuto = false) {
     const account = currentFirebaseUser?.uid;
     const remote = await CloudSyncAdapter.pullSnapshot();
     if (!account || account !== currentFirebaseUser?.uid) return;
-    if (noteHasUnsavedChanges) await flushNoteAutosave();
+    if (!await savePendingNotes() || account !== currentFirebaseUser?.uid) return;
     const meta = loadSyncMeta();
     const hasLocalData =
       games.some((g) => !g.deletedAt) ||
       movies.some((m) => !m.deletedAt) ||
       music.some((m) => !m.deletedAt) ||
       books.some((b) => !b.deletedAt) ||
-      notes.some((n) => !n.deletedAt);
+      finds.length > 0 || notes.some((n) => !n.deletedAt);
 
-    if (remote && !meta.initialized && hasLocalData) {
+    if (remote && (!meta.initialized || meta.uid!==account) && hasLocalData) {
       openSyncConflictModal(remote);
       return;
     }
 
-    if (remote) {
-      const previous = {games,movies,music,books,notes,folders:settings.musicFolders};
-      games = mergeRecords(games, remote.games, normalizeGameRecord);
-      movies = mergeRecords(movies, remote.movies, normalizeMovieRecord);
-      music = mergeRecords(music, remote.music, normalizeMusicRecord);
-      books = mergeRecords(books, remote.books, normalizeBookRecord);
-      notes = mergeRecords(notes, remote.notes, normalizeNoteRecord);
-      if (Array.isArray(remote.musicFolders)) {
-        settings.musicFolders = mergeMusicFolders(getMusicFolders(), remote.musicFolders);
-        saveSettings(settings);
-      }
-      if (!await persistLibrary(true)) {
-        ({games,movies,music,books,notes}=previous);
-        settings.musicFolders=previous.folders;
-        saveSettings(settings);
-        return;
-      }
-      if (!isAuto || currentSection !== "notes") renderAll();
-    }
+    if (remote && !await applyCloudData(remote)) return;
 
     const payload = await buildSyncedPayload();
     if (account !== currentFirebaseUser?.uid || !await CloudSyncAdapter.pushSnapshot(payload)) return;
     if (account !== currentFirebaseUser?.uid) return;
 
+    meta.uid = account;
     meta.initialized = true;
     meta.lastSyncAt = nowIso();
     saveSyncMeta(meta);

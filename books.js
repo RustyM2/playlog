@@ -215,12 +215,18 @@ async function updateBookField(id, patch) {
 
   const prev = books[idx];
   const next = { ...prev, ...patch, ratingScale: 10, updatedAt: nowIso() };
+  recordEvent(prev,next);
   if (next.totalPages > 0 && next.currentPage > next.totalPages) {
     next.currentPage = next.totalPages;
   }
   books[idx] = next;
   const saved = await persistPutItem("books", next, books);
-  if (!saved) showToast("Не хватило места в хранилище. Сделай JSON-бэкап.");
+  if (!saved) {
+    if (books[idx] === next) books[idx] = prev;
+    renderAll();
+    showToast("Изменение не сохранено. Проверь свободное место.");
+    return;
+  }
 
   refreshItemInUi(next, patch, "books");
 }
@@ -273,6 +279,7 @@ function openBookModal(id) {
   dom.bookTotalPagesInput.value = existing && existing.totalPages ? String(existing.totalPages) : "";
   dom.bookGenreInput.value = existing ? (existing.genre || "") : "";
   dom.bookLinkInput.value = existing ? (existing.link || "") : "";
+  prepareMedia("book",existing);
   dom.bookReviewInput.value = existing ? (existing.review || "") : "";
 
   renderQuickGenreChips("books");
@@ -325,6 +332,7 @@ async function handleSaveBook(e) {
 
   const now = nowIso();
   const payload = {
+    ...readMedia("book"),
     id,
     title,
     author: dom.bookAuthorInput.value.trim(),
@@ -359,8 +367,7 @@ async function handleDeleteBook() {
   if (idx === -1) return;
 
   const deleted = { ...books[idx], deletedAt: nowIso(), updatedAt: nowIso() };
-  books[idx] = deleted;
-  await persistPutItem("books", deleted, books);
+  if (!await persistRecordChange("books", books, idx, deleted)) return;
   renderAll();
   closeBookModal();
 
@@ -368,8 +375,7 @@ async function handleDeleteBook() {
     const restoreIdx = books.findIndex((b) => b.id === id);
     if (restoreIdx === -1) return;
     const restored = { ...books[restoreIdx], deletedAt: null, updatedAt: nowIso() };
-    books[restoreIdx] = restored;
-    await persistPutItem("books", restored, books);
+    if (!await persistRecordChange("books", books, restoreIdx, restored)) return;
     renderAll();
     showToast("Удаление отменено");
   });

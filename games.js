@@ -197,9 +197,15 @@ async function updateGameField(id, patch) {
   }
 
   const updated = { ...prev, ...nextPatch, ratingScale: 10, updatedAt: nowIso() };
+  recordEvent(prev,updated);
   games[idx] = updated;
   const saved = await persistPutItem("games", updated, games);
-  if (!saved) showToast("Не хватило места в хранилище. Сделай JSON-бэкап.");
+  if (!saved) {
+    if (games[idx] === updated) games[idx] = prev;
+    renderAll();
+    showToast("Изменение не сохранено. Проверь свободное место.");
+    return;
+  }
 
   refreshItemInUi(updated, nextPatch, false);
 }
@@ -259,6 +265,7 @@ function openGameModal(id) {
   dom.gameLinkInput.value = existing ? existing.link || "" : "";
   dom.gamePlaythroughsInput.value = existing && Number(existing.playthroughs) > 0 ? existing.playthroughs : "";
   dom.gamePlatinumInput.checked = Boolean(existing && existing.platinum);
+  prepareMedia("game",existing);
   dom.gameReviewInput.value = existing ? existing.review || "" : "";
 
   renderQuickGenreChips("games");
@@ -308,6 +315,7 @@ async function handleSaveGame(e) {
   const isSession = modalGameType === "session";
   const now = nowIso();
   const payload = {
+    ...readMedia("game"),
     id,
     title,
     cover: activeCover,
@@ -342,8 +350,7 @@ async function handleDeleteGame() {
   if (idx === -1) return;
 
   const deleted = { ...games[idx], deletedAt: nowIso(), updatedAt: nowIso() };
-  games[idx] = deleted;
-  await persistPutItem("games", deleted, games);
+  if (!await persistRecordChange("games", games, idx, deleted)) return;
   renderAll();
   closeGameModal();
 
@@ -351,8 +358,7 @@ async function handleDeleteGame() {
     const restoreIdx = games.findIndex((g) => g.id === id);
     if (restoreIdx === -1) return;
     const restored = { ...games[restoreIdx], deletedAt: null, updatedAt: nowIso() };
-    games[restoreIdx] = restored;
-    await persistPutItem("games", restored, games);
+    if (!await persistRecordChange("games", games, restoreIdx, restored)) return;
     renderAll();
     showToast("Удаление отменено");
   });
@@ -521,4 +527,3 @@ function renderGamesStats() {
 
   appendTopGenresSection(active);
 }
-

@@ -5,7 +5,7 @@ let books = [];
 let notes = [];
 let settings = loadSettings();
 
-let currentSection = ["movies", "music", "books", "notes"].includes(settings.lastSection) ? settings.lastSection : "games";
+let currentSection = ["movies", "music", "books", "notes", "finds"].includes(settings.lastSection) ? settings.lastSection : "games";
 let currentGameMode = settings.lastMode === "session" ? "session" : "story";
 let currentMovieMode = settings.lastMovieMode === "series" ? "series" : "movie";
 let currentMusicFolder = "all";
@@ -80,9 +80,12 @@ async function init() {
   movies = result.movies;
   music = result.music || [];
   books = result.books || [];
+  finds = result.finds || [];
   notes = result.notes || [];
   if (typeof initNotesWorkspace === "function") initNotesWorkspace();
   initExplore();
+  initMedia();
+  byId("randomMemory").onclick=()=>{closeRandomModal();memoryMenu()};
   if (usingIndexedDB) {
     CloudSyncAdapter.initAuthListener();
     saveSnapshot("Автокопия", true);
@@ -124,7 +127,7 @@ function registerServiceWorker() {
   }
 
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("./service-worker.js").catch(() => {});
+    setupUpdates();
   }
 }
 
@@ -426,7 +429,8 @@ function bindEvents() {
   dom.sidebarBackdrop.addEventListener("click", closeSidebar);
 
   dom.sidebarNav.querySelectorAll("[data-section]").forEach((btn) => {
-    btn.addEventListener("click", () => {
+    btn.addEventListener("click", async () => {
+      if (currentSection === "notes" && !await savePendingNotes()) return;
       setCurrentSection(btn.dataset.section);
       closeSidebar();
     });
@@ -462,10 +466,10 @@ function bindEvents() {
     closeSidebar();
     openSyncModal();
   });
-  dom.sidebarSyncRefreshBtn.addEventListener("click", handleSyncNow);
+  dom.sidebarSyncRefreshBtn.addEventListener("click", () => handleSyncNow(false));
 
   document.getElementById("closeSyncModalBtn").addEventListener("click", closeSyncModal);
-  document.getElementById("syncNowBtn").addEventListener("click", handleSyncNow);
+  document.getElementById("syncNowBtn").addEventListener("click", () => handleSyncNow(false));
   document.getElementById("syncOpenBackupBtn").addEventListener("click", () => {
     closeSyncModal();
     openSettingsModal();
@@ -508,7 +512,7 @@ function bindEvents() {
   document.getElementById("syncMergeBtn").addEventListener("click", () => applySyncConflictResolution("merge"));
   document.getElementById("syncReplaceBtn").addEventListener("click", () => applySyncConflictResolution("replace"));
 
-  window.addEventListener("online", () => { updateSyncStatusUi(); scheduleCloudPush(); });
+  window.addEventListener("online", () => { updateSyncStatusUi(); CloudSyncAdapter.initAuthListener(); scheduleCloudPush(); });
   window.addEventListener("offline", updateSyncStatusUi);
 
   // Шапка
@@ -642,6 +646,7 @@ function bindEvents() {
 
     if (e.key === "/") {
       e.preventDefault();
+      if(currentSection==="finds")return byId("findsWorkspace").querySelector("input").focus();
       if (currentSection === "notes" && dom.notesSearchInput) {
         dom.notesSearchInput.focus();
         dom.notesSearchInput.select();
@@ -985,7 +990,7 @@ function setCurrentSort(sortVal) {
 }
 
 function setCurrentSection(section) {
-  const next = ["movies", "music", "books", "notes"].includes(section) ? section : "games";
+  const next = ["movies", "music", "books", "notes", "finds"].includes(section) ? section : "games";
   if (currentSection === next) return;
   if (currentSection === "notes" && typeof flushNoteAutosave === "function") {
     flushNoteAutosave();
@@ -1037,6 +1042,21 @@ function setMovieMode(mode) {
 }
 
 function renderAll() {
+  syncView();
+  const finding=currentSection==="finds";
+  byId("findsWorkspace").hidden=!finding;
+  byId("findCount").textContent=liveFinds().filter(x=>x.kind==="find").length;
+  for (const id of ["resetDemoBtn","clearAllBtn","exportCsvBtn","sidebarStatsBtn","sidebarBulkBtn"]) {
+    if(byId(id)) byId(id).disabled=finding;
+  }
+  if(finding){
+    document.body.dataset.section="finds";
+    document.body.classList.remove("is-notes-section");
+    renderSidebarState();
+    dom.openAddLabel.textContent="Добавить находку";
+    for(const el of [dom.gameModeSwitcher,dom.movieModeSwitcher,dom.musicFolderBar,dom.notesWorkspace,dom.toolbar,dom.itemsContainer]) el.hidden=true;
+    renderFinds();return;
+  }
   document.body.dataset.section = currentSection;
   renderStatsSummary();
   renderSidebarState();
@@ -1744,6 +1764,7 @@ async function handleBulkAddSubmit(e) {
   );
   const nowMs = Date.now();
   let added = 0;
+  let failed = false;
 
   for (let i = 0; i < lines.length; i++) {
     const title = lines[i];
@@ -1771,8 +1792,8 @@ async function handleBulkAddSubmit(e) {
         deletedAt: null,
         review: ""
       };
+      if (!await persistPutItem("movies", entry, [entry,...movies])) {failed=true;break;}
       movies.unshift(entry);
-      await persistPutItem("movies", entry, movies);
     } else {
       const gameType = bulkPrimaryType === "secondary" ? "session" : "story";
       const status = gameType === "session" ? "playing" : dom.bulkStatusSelect.value;
@@ -1795,8 +1816,8 @@ async function handleBulkAddSubmit(e) {
         deletedAt: null,
         review: ""
       };
+      if (!await persistPutItem("games", entry, [entry,...games])) {failed=true;break;}
       games.unshift(entry);
-      await persistPutItem("games", entry, games);
     }
 
     existingTitles.add(norm);
@@ -1804,6 +1825,7 @@ async function handleBulkAddSubmit(e) {
   }
 
   renderAll();
+  if (failed) { showToast("Добавлено: "+added+". Запись прервана. Проверь свободное место."); return; }
   closeBulkAddModal();
   const skipped = lines.length - added;
   showToast(
@@ -1818,6 +1840,7 @@ async function handleBulkAddSubmit(e) {
 // ==========================================
 
 function renderItems() {
+  if(currentSection==="finds")return renderFinds();
   updateResetFiltersButton();
   closeRatingPopover();
 
@@ -1878,6 +1901,14 @@ function renderItems() {
 }
 
 function buildItemCardElement(item) {
+  if(currentView==="posters"){
+    const b=action("",()=>showRecord(currentSection,item),"showcase-card");
+    const status=(currentSection==="movies"?MOVIE_STATUS_META:currentSection==="books"?BOOK_STATUS_META:STATUS_META)[item.status]?.label;
+    b.append(createSafeCoverImg(resolveCoverDisplaySrc(item),item.title,"",currentSection,item),
+      element("span",[item.title,status,item.rating?item.rating+"/10":""].filter(Boolean).join(" · ")));
+    b.dataset.itemId=item.id;
+    return b;
+  }
   if (currentSection === "movies") return buildMovieCardElement(item);
   if (currentSection === "music") return buildMusicCardElement(item);
   if (currentSection === "books") return buildBookCardElement(item);
@@ -1885,13 +1916,37 @@ function buildItemCardElement(item) {
   return buildGameCardElement(item);
 }
 
+function renderBatch(container,list,build){
+  let offset=0;
+  const startScroll=window.scrollY;
+  const button=action("Показать ещё",append);
+  const more=container.tagName==="TBODY"?document.createElement("tr"):button;
+  if(more!==button){const cell=more.insertCell();cell.colSpan=12;cell.append(button)}
+  function append(){
+    more.remove();
+    const end=Math.min(offset+(offset?120:Math.max(120,Math.ceil(startScroll/100)*6)),list.length);
+    const frag=document.createDocumentFragment();
+    while(offset<end)frag.append(build(list[offset++]));
+    container.insertBefore(frag,container.querySelector(".add-card-tile"));
+    if(offset<list.length){
+      container.insertBefore(more,container.querySelector(".add-card-tile"));
+      if("IntersectionObserver" in window){
+        const observer=new IntersectionObserver(entries=>{
+          if(!more.isConnected){observer.disconnect();return}
+          if(entries[0].isIntersecting){observer.disconnect();append()}
+        },{rootMargin:"500px"});
+        observer.observe(more);
+        button.onclick=()=>{observer.disconnect();append()};
+      }
+    }
+  }
+  append();
+}
 function renderGridView(list) {
   const grid = document.createElement("div");
   grid.className = "cards-grid";
 
-  list.forEach((item) => {
-    grid.appendChild(buildItemCardElement(item));
-  });
+  renderBatch(grid,list,buildItemCardElement);
 
   const addTile = document.createElement("button");
   addTile.type = "button";
@@ -2012,9 +2067,7 @@ function renderTableView(list) {
   table.appendChild(thead);
 
   const tbody = document.createElement("tbody");
-  list.forEach((item) => {
-    tbody.appendChild(buildTableRowElement(item));
-  });
+  renderBatch(tbody,list,buildTableRowElement);
 
   table.appendChild(tbody);
   wrap.appendChild(table);
@@ -2069,13 +2122,15 @@ function refreshItemInUi(updated, patch, targetSection) {
 
 function setViewMode(mode) {
   currentView = mode;
-  settings.viewMode = mode;
+  viewSettings().mode = mode;
+  syncView();
   saveSettings(settings);
   updateViewButtons();
   renderItems();
 }
 
 function updateViewButtons() {
+  byId("showcase").classList.toggle("active",currentView==="posters");
   dom.viewGridBtn.classList.toggle("active", currentView === "grid");
   dom.viewTableBtn.classList.toggle("active", currentView === "table");
 }
@@ -2128,6 +2183,7 @@ function renderQuickGenreChips(section) {
 // ==========================================
 
 function openActiveAddModal(id) {
+  if(currentSection==="finds")return editFind();
   if (currentSection === "movies") {
     openMovieModal(id);
   } else if (currentSection === "music") {

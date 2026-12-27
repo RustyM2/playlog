@@ -1113,6 +1113,7 @@ function createSafeCoverImg(src, title, extraClass = "", sectionHint = "", frami
   if (extraClass) img.className = extraClass;
   img.alt = `Обложка ${title}`;
   img.loading = "lazy";
+  img.referrerPolicy="no-referrer";
 
   const fallback = makeFallbackSvg(title, sectionHint || (typeof currentSection === "string" ? currentSection : "games"));
   img.src = src && (isAllowedCoverSrc(src) || src.startsWith("blob:")) ? src : fallback;
@@ -1138,14 +1139,15 @@ function makeFallbackSvg(title, section = "games") {
   const isOnyx = document.documentElement.getAttribute("data-theme") === "onyx";
   const bg = isLight ? "#e9edf3" : isOnyx ? "#090a0d" : "#12141a";
   const stroke = isLight ? "#cbd5e1" : "#242938";
-  const fg = isLight ? "#475569" : "#8b92a2";
+  const fg = isLight ? "#273349" : "#eeeef4";
   const iconFg = isLight ? "#64748b" : "#5e677a";
   const safeTitle = String(title || "Без названия");
+  const hue=Array.from(safeTitle).reduce((n,c)=>(n*31+c.codePointAt(0))%360,0);
   const shortTitle = safeTitle.length > 26 ? `${safeTitle.slice(0, 24)}…` : safeTitle;
   const iconMarkup = UI_SVG_PATHS[section] || UI_SVG_PATHS.games;
   const svg = `
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200">
-      <rect width="320" height="200" fill="${bg}"/>
+      <defs><linearGradient id="cover" x2="1" y2="1"><stop stop-color="hsl(${hue},35%,${isLight?84:26}%)"/><stop offset="1" stop-color="${bg}"/></linearGradient></defs><rect width="320" height="200" fill="url(#cover)"/>
       <rect x="12" y="12" width="296" height="176" rx="10" fill="none" stroke="${stroke}" stroke-width="1.2"/>
       <g transform="translate(144, 60) scale(1.33)" fill="none" stroke="${iconFg}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${iconMarkup}</g>
       <text x="160" y="128" text-anchor="middle" fill="${fg}" font-family="Inter, sans-serif" font-size="13.5" font-weight="600">${escapeHtml(shortTitle)}</text>

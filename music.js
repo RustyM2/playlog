@@ -6,8 +6,9 @@ function getActiveMusic() {
   return music.filter((m) => !m.deletedAt);
 }
 
-function getMusicFolders() {
-  return Array.isArray(settings.musicFolders) ? settings.musicFolders : [];
+function getMusicFolders(includeDeleted = false) {
+  const folders = Array.isArray(settings.musicFolders) ? settings.musicFolders : [];
+  return includeDeleted ? folders : folders.filter(f => !f.deletedAt);
 }
 
 function getMusicFolderName(folderId) {
@@ -87,18 +88,18 @@ function handleSaveMusicFolder(e) {
   const name = dom.musicFolderNameInput.value.trim();
   if (!name) return;
 
-  const folders = [...getMusicFolders()];
+  const folders = [...getMusicFolders(true)];
   const existingId = dom.musicFolderIdInput.value;
 
   if (existingId) {
     const idx = folders.findIndex((f) => f.id === existingId);
     if (idx !== -1) {
-      folders[idx] = { ...folders[idx], name };
+      folders[idx] = { ...folders[idx], name, updatedAt:nowIso() };
     }
     showToast("Папка переименована");
   } else {
     const newId = generateId("folder");
-    folders.push({ id: newId, name });
+    folders.push({ id: newId, name, updatedAt:nowIso() });
     currentMusicFolder = newId;
     showToast(`Папка «${name}» создана`);
   }
@@ -121,22 +122,24 @@ function handleDeleteActiveMusicFolder() {
     "Удалить папку",
     async () => {
       const targetId = folder.id;
-      settings.musicFolders = getMusicFolders().filter((f) => f.id !== targetId);
-      saveSettings(settings);
-
+      const stamp = nowIso();
       let changed = false;
-      music = music.map((item) => {
+      const next = music.map((item) => {
         if (item.folderId === targetId) {
           changed = true;
           return { ...item, folderId: "", updatedAt: nowIso() };
         }
         return item;
       });
-      if (changed) {
-        await persistAllItems("music", music);
-      } else if (typeof scheduleCloudPush === "function") {
-        scheduleCloudPush();
+      if (changed && !await persistAllItems("music", next)) {
+        showToast("Папка не удалена. Проверь свободное место.");
+        return;
       }
+      music = next;
+      settings.musicFolders = getMusicFolders(true).map(f => f.id === targetId
+        ? {...f,deletedAt:stamp,updatedAt:stamp} : f);
+      saveSettings(settings);
+      scheduleCloudPush();
 
       currentMusicFolder = "all";
       renderAll();
@@ -270,9 +273,15 @@ async function updateMusicField(id, patch) {
 
   const prev = music[idx];
   const updated = { ...prev, ...patch, ratingScale: 10, updatedAt: nowIso() };
+  recordEvent(prev,updated);
   music[idx] = updated;
   const saved = await persistPutItem("music", updated, music);
-  if (!saved) showToast("Не хватило места в хранилище. Сделай JSON-бэкап.");
+  if (!saved) {
+    if (music[idx] === updated) music[idx] = prev;
+    renderAll();
+    showToast("Изменение не сохранено. Проверь свободное место.");
+    return;
+  }
 
   refreshItemInUi(updated, patch, "music");
 }
@@ -315,6 +324,7 @@ function openMusicModal(id) {
   dom.musicEraInput.value = existing ? existing.era || "" : "";
   dom.musicGenreInput.value = existing ? existing.genre || "" : "";
   dom.musicLinkInput.value = existing ? existing.link || "" : "";
+  prepareMedia("music",existing);
   dom.musicReviewInput.value = existing ? existing.review || "" : "";
 
   renderQuickGenreChips("music");
@@ -363,6 +373,7 @@ async function handleSaveMusic(e) {
 
   const now = nowIso();
   const payload = {
+    ...readMedia("music"),
     id,
     title,
     cover: activeCover,
@@ -393,8 +404,7 @@ async function handleDeleteMusic() {
   if (idx === -1) return;
 
   const deleted = { ...music[idx], deletedAt: nowIso(), updatedAt: nowIso() };
-  music[idx] = deleted;
-  await persistPutItem("music", deleted, music);
+  if (!await persistRecordChange("music", music, idx, deleted)) return;
   renderAll();
   closeMusicModal();
 
@@ -402,8 +412,7 @@ async function handleDeleteMusic() {
     const restoreIdx = music.findIndex((m) => m.id === deleted.id);
     if (restoreIdx !== -1) {
       const restored = { ...music[restoreIdx], deletedAt: null, updatedAt: nowIso() };
-      music[restoreIdx] = restored;
-      await persistPutItem("music", restored, music);
+      if (!await persistRecordChange("music", music, restoreIdx, restored)) return;
       renderAll();
       showToast(`Восстановлено: ${restored.title}`);
     }

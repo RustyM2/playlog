@@ -1,5 +1,5 @@
 const byId = id => document.getElementById(id);
-const sectionNames = {games:"Игры", movies:"Кино", music:"Музыка", books:"Книги", notes:"Заметки"};
+const sectionNames = {games:"Игры", movies:"Кино", music:"Музыка", books:"Книги", finds:"Находки", notes:"Заметки"};
 
 function element(tag, text = "", cls = "") {
   const el = document.createElement(tag);
@@ -16,7 +16,7 @@ function action(label, handler, cls = "btn btn-secondary") {
 }
 
 function allEntries() {
-  return Object.entries({games,movies,music,books,notes}).flatMap(([section,list]) =>
+  return Object.entries({games,movies,music,books,notes,finds}).flatMap(([section,list]) =>
     list.filter(i => !i.deletedAt).map(item => ({section,item})));
 }
 
@@ -56,16 +56,32 @@ function searchEverywhere(query = "", insert = false) {
   const results = element("div","","entryList");
   box.append(field, results);
   const entries = allEntries().sort((a,b)=>toTimestampMs(b.item.updatedAt)-toTimestampMs(a.item.updatedAt));
+  const index=entries.map(entry=>{
+    const x=entry.item;
+    const values=[x.title,x.author,x.genre,x.review,x.text,x.tag,x.universe,x.platform,x.releaseYear,x.category,x.era,x.creator,x.description,x.folder,x.link,x.mediaYear,...(x.albums||[]).map(a=>a.title),...(x.tracks||[]).map(a=>a.title)];
+    return {entry,values,hay:values.join(" ").toLowerCase()};
+  });
   field.oninput = () => {
     results.replaceChildren();
     const terms = field.value.trim().toLowerCase().split(/\s+/);
     const queryText = field.value.trim().toLowerCase();
     const exact = entry => entry.item.title?.toLowerCase() === queryText;
-    for (const entry of [...entries].sort((a,b)=>Number(exact(b))-Number(exact(a)))) {
-      const x = entry.item;
-      const hay = [x.title,x.author,x.genre,x.review,x.text,x.tag,x.universe,x.platform,x.releaseYear,x.category,x.era].join(" ").toLowerCase();
+    const sorted=queryText?[...index.filter(i=>exact(i.entry)),...index.filter(i=>!exact(i.entry))]:index;
+    for (const {entry,values,hay} of sorted) {
+      const x=entry.item;
       if (terms.every(t => hay.includes(t)) && (!insert || x.title)) {
-        results.append(entryButton(entry, insert ? () => insertNoteText("[["+x.title+"]]") : null));
+        const button=entryButton(entry, insert ? () => insertNoteText("[["+x.title+"]]") : null);
+        if(queryText){
+          const source=String(values.find(v=>String(v||"").toLowerCase().includes(terms[0]))||"");
+          const at=source.toLowerCase().indexOf(terms[0]);
+          if(at>=0){
+            const excerpt=element("small",source.slice(Math.max(0,at-24),at));
+            excerpt.append(element("mark",source.slice(at,at+terms[0].length)),source.slice(at+terms[0].length,at+terms[0].length+36));
+            button.lastElementChild.append(excerpt);
+          }
+        }
+        results.append(button);
+        if(results.childElementCount>=100){results.append(element("small","Первые 100 записей · уточни запрос"));break}
       }
     }
     if (!results.childElementCount) results.textContent = "Совпадений нет";
@@ -137,7 +153,7 @@ function showUniverse(name) {
   actions.append(
     action("+ Добавить сюда", () => {
       byId("explore").close();
-      const targetSec = currentSection === "notes" ? "games" : currentSection;
+      const targetSec = ["notes","finds"].includes(currentSection) ? "games" : currentSection;
       if (targetSec !== currentSection) setCurrentSection(targetSec);
       openActiveAddModal(null);
       const map = { games: "gameUniverse", movies: "movieUniverse", music: "musicUniverse", books: "bookUniverse" };
@@ -201,6 +217,7 @@ async function renameFranchiseEverywhere(oldName, newName) {
 }
 
 function showRecord(section, item) {
+  if(section==="finds") return showFind(item);
   if (section === "notes") {
     byId("explore").close();
     setCurrentSection("notes");
@@ -216,6 +233,7 @@ function showRecord(section, item) {
     bg.style.backgroundImage = `url("${coverSrc.replace(/"/g, '\\"')}")`;
     hero.append(bg);
   }
+  tintHero(hero,coverSrc);
   const inner = element("div", "", "record-hero-inner");
   const coverClass = (section === "movies" || section === "books") ? "record-hero-cover-wrap is-poster" : section === "music" ? "record-hero-cover-wrap is-square" : "record-hero-cover-wrap";
   const coverWrap = element("div", "", coverClass);
@@ -231,6 +249,7 @@ function showRecord(section, item) {
   };
   pushBadge(isSessionGame(item) ? "Сессионная" : status, "is-accent");
   pushBadge(item.category || sectionNames[section]);
+  pushBadge(item.creator);pushBadge(item.mediaYear);
   if (item.author) pushBadge(item.author);
   if (item.releaseYear) pushBadge(String(item.releaseYear));
   if (item.era) pushBadge(item.era);
@@ -275,7 +294,7 @@ function showRecord(section, item) {
   hero.append(inner);
   box.append(hero);
 
-  if (item.review) box.append(element("p", item.review, "recordReview"));
+  storyBlocks(box,item);
 
   if (item.mediaType === "series") {
     box.append(element("h3", formatSeriesProgress(item)));
@@ -314,7 +333,8 @@ function overview() {
     tile.prepend(element("strong", count));
     tiles.append(tile);
   }
-  box.append(tiles);
+  box.append(tiles,action("Что вспомнить?",memoryMenu));
+  group(box,"Закреплённые",all.filter(e=>e.item.pinned).slice(0,12));
 
   const finished = all.filter((e) => e.item.status === "completed").length;
   const awards = [1, 10, 25, 50, 100, 250, 500, 1000].filter((n) => n <= finished);
@@ -625,7 +645,12 @@ async function fetchWikidataMetadata(query, section) {
     return score;
   };
   results.sort((a, b) => scoreEntity(b) - scoreEntity(a));
-  const best = results[0];
+  let best = results[0];
+  if(results.length>1){
+    const choice=await chooseEntity(results);
+    if(!choice)throw Error("Отменено");
+    best=choice;
+  }
   if (!best?.id) return {};
 
   const entityUrl = `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${encodeURIComponent(best.id)}&props=labels|claims&languages=ru|en&format=json&origin=*`;
@@ -643,10 +668,10 @@ async function fetchWikidataMetadata(query, section) {
   };
 
   const genreIds = extractIds("P136", 5);
-  const seriesIds = extractIds("P179", 1);
-  const authorIds = section === "books" ? extractIds("P50", 2) : [];
+
+  const authorIds = extractIds(section==="games"?"P178":section==="movies"?"P57":"P50",2);
   const platformIds = section === "games" ? extractIds("P400", 3) : [];
-  const allIds = Array.from(new Set([...genreIds, ...seriesIds, ...authorIds, ...platformIds]));
+  const allIds = Array.from(new Set([...genreIds, ...authorIds, ...platformIds]));
 
   let labelMap = {};
   if (allIds.length) {
@@ -668,7 +693,7 @@ async function fetchWikidataMetadata(query, section) {
 
   const genresRaw = genreIds.map((id) => labelMap[id]).filter(Boolean);
   const genre = genresRaw.length ? translateGenresToRu(genresRaw, section) : "";
-  const universe = seriesIds.map((id) => labelMap[id]).find(Boolean) || "";
+
   const author = authorIds.map((id) => labelMap[id]).filter(Boolean).join(", ");
 
   let platform = "";
@@ -681,9 +706,9 @@ async function fetchWikidataMetadata(query, section) {
   }
 
   return {
+    description:best.description||"",creator:author,
     title: entity.labels?.ru?.value || entity.labels?.en?.value || best.label || "",
     genre,
-    universe,
     year,
     author,
     platform
@@ -764,8 +789,8 @@ async function handleFillMetadataByTitle(type) {
             })
           : Promise.resolve(null)
       ]);
-      apply(rawg);
       apply(wiki);
+      apply(rawg);
       apply(shark);
     } else if (type === "movie") {
       const isSeries = modalMovieType === "series";
@@ -792,8 +817,8 @@ async function handleFillMetadataByTitle(type) {
             })
           : Promise.resolve(null)
       ]);
-      apply(tmdb);
       apply(wiki);
+      apply(tmdb);
       apply(itunes);
     } else if (type === "music") {
       const [wiki, itunes] = await Promise.all([
@@ -844,18 +869,22 @@ async function handleFillMetadataByTitle(type) {
       apply(openLib);
     }
 
+    if(cfg.titleInput.value.trim()!==query)return;
     const filledLabels = [];
     const setVal = (inputEl, val, label) => {
-      if (!val || !inputEl) return;
+      if (!val || !inputEl || inputEl.value.trim()) return;
       inputEl.value = String(val);
       filledLabels.push(label);
     };
 
+    setVal(byId(type+"description"),merged.description,"описание");
+    setVal(byId(type+"creator"),merged.creator,"автор");
     if (type === "game") {
+      setVal(byId("gamemediaYear"),merged.year,"год");
       setVal(dom.gameTitleInput, merged.title, "название");
       setVal(dom.gamePlatformInput, merged.platform, "платформа");
       setVal(dom.gameGenreInput, merged.genre, "жанр");
-      setVal(byId("gameUniverse"), merged.universe, "франшиза");
+
       setVal(dom.gameLinkInput, merged.link, "ссылка");
       renderQuickGenreChips("games");
       renderUniverseChips("game");
@@ -863,7 +892,6 @@ async function handleFillMetadataByTitle(type) {
       setVal(dom.movieTitleInput, merged.title, "название");
       setVal(dom.movieYearInput, merged.year, "год");
       setVal(dom.movieGenreInput, merged.genre, "жанр");
-      setVal(byId("movieUniverse"), merged.universe, "франшиза");
       setVal(dom.movieLinkInput, merged.link, "ссылка");
       renderQuickGenreChips("movies");
       renderUniverseChips("movie");
@@ -871,7 +899,6 @@ async function handleFillMetadataByTitle(type) {
       setVal(dom.musicTitleInput, merged.title, "название");
       setVal(dom.musicEraInput, merged.year, "год");
       setVal(dom.musicGenreInput, merged.genre, "жанр");
-      setVal(byId("musicUniverse"), merged.universe, "франшиза");
       setVal(dom.musicLinkInput, merged.link, "ссылка");
       renderQuickGenreChips("music");
       renderUniverseChips("music");
@@ -881,7 +908,6 @@ async function handleFillMetadataByTitle(type) {
       setVal(dom.bookYearInput, merged.year, "год");
       setVal(dom.bookTotalPagesInput, merged.pages, "страницы");
       setVal(dom.bookGenreInput, merged.genre, "жанр");
-      setVal(byId("bookUniverse"), merged.universe, "франшиза");
       setVal(dom.bookLinkInput, merged.link, "ссылка");
       renderQuickGenreChips("books");
       renderUniverseChips("book");
@@ -894,7 +920,7 @@ async function handleFillMetadataByTitle(type) {
       book: dom.bookCoverSearchLinks
     };
     const linksBox = linksBoxMap[type];
-    const missingMeta = !merged.genre || !merged.universe || (type === "book" && !merged.author);
+    const missingMeta = !merged.genre || (type === "book" && !merged.author);
     if (linksBox && (filledLabels.length === 0 || missingMeta)) {
       const googleSuffix = type === "game" ? "игра" : type === "movie" ? "фильм" : type === "book" ? "книга" : "музыка";
       renderExternalLinks(linksBox, [
@@ -1001,8 +1027,8 @@ function initExplore() {
   byId("noteTools").onclick = noteTools;
   byId("addSeason").onclick = ()=>editSeasons([...readSeasons(),{}]);
   document.addEventListener("keydown",e=>{
-    if (byId("explore").open && (e.key==="Escape" || e.key==="Tab" || e.key==="/")) e.stopPropagation();
-    if ((e.ctrlKey || e.metaKey) && e.code==="KeyK" && !getActiveModalBackdrop()) {
+    if (byId("explore").open && (["Escape","Tab","/"].includes(e.key)||e.ctrlKey||e.metaKey)) e.stopPropagation();
+    if (!byId("explore").open && (e.ctrlKey || e.metaKey) && e.code==="KeyK" && !getActiveModalBackdrop()) {
       e.preventDefault();
       closeSidebar();
       searchEverywhere();
@@ -1026,29 +1052,7 @@ function initExplore() {
         ({games:updateGameField,movies:updateMovieField,music:updateMusicField,books:updateBookField})[section](item.id,{pinned:!item.pinned});
       }));
   });
-  const compactBtn = byId("compactToggleBtn");
-  const postersBtn = byId("postersToggleBtn");
-  function applyViewToggles() {
-    document.body.classList.toggle("compact", Boolean(settings.compact));
-    document.body.classList.toggle("posters", Boolean(settings.posters));
-    if (compactBtn) compactBtn.setAttribute("aria-checked", String(Boolean(settings.compact)));
-    if (postersBtn) postersBtn.setAttribute("aria-checked", String(Boolean(settings.posters)));
-  }
-  if (compactBtn) {
-    compactBtn.onclick = () => {
-      settings.compact = !settings.compact;
-      saveSettings(settings);
-      applyViewToggles();
-    };
-  }
-  if (postersBtn) {
-    postersBtn.onclick = () => {
-      settings.posters = !settings.posters;
-      saveSettings(settings);
-      applyViewToggles();
-    };
-  }
-  applyViewToggles();
+
 }
 
 function cleanPictures(list) {
@@ -1126,7 +1130,7 @@ function browseSnapshot(snapshot) {
   const box = panel("Восстановление из копии");
   const field = element("input");
   field.placeholder = "Поиск по названию или тексту";
-  const entries = libraryKeys.flatMap(section=>snapshot[section].filter(item=>!item.deletedAt).map(item=>({section,item})));
+  const entries = libraryKeys.flatMap(section=>(snapshot[section]||[]).filter(item=>!item.deletedAt).map(item=>({section,item})));
   const results = element("div","","entryList");
   field.oninput = ()=>{
     results.replaceChildren();
@@ -1134,7 +1138,7 @@ function browseSnapshot(snapshot) {
       if (![item.title,item.text].join(" ").toLowerCase().includes(field.value.trim().toLowerCase())) continue;
       results.append(action(sectionNames[section]+" · "+(item.title||item.text?.slice(0,50)||"Без названия"),async()=>{
         if(!window.confirm("Восстановить отдельной записью? Текущие данные сохранятся.")) return;
-        const list = {games,movies,music,books,notes}[section];
+        const list = {games,movies,music,books,notes,finds}[section];
         const copy = {...item,id:generateId(section),updatedAt:nowIso(),deletedAt:null};
         if (!await persistPutItem(section,copy,[copy,...list])) return showToast("Ошибка восстановления");
         list.unshift(copy);

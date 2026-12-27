@@ -8,7 +8,7 @@ const IDB_MIGRATED_KEY = "playlog_idb_migrated_v1";
 const MOVIES_SEEDED_KEY = "playlog_movies_seeded_v1";
 
 const DB_NAME = "playlog_db";
-const DB_VERSION = 6;
+const DB_VERSION = 7;
 const STORE_NAME = "games";
 const MOVIES_STORE_NAME = "movies";
 const MUSIC_STORE_NAME = "music";

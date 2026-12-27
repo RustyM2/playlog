@@ -3843,3 +3843,78 @@ body.is-notes-section .workspace {
 .wheelName { text-align:center;font-weight:600; }
 #snapshots:not(:empty) { margin-top:12px; }
 #snapshots button, [id$="Suggestion"] { white-space:normal;overflow-wrap:anywhere; }
+
+/* PlayLog 2 */
+body[data-section=finds] .sidebar-view-section,body[data-section=notes] .sidebar-view-section{display:none}
+.find-bar,.find-dirs,.music-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.find-bar input,.find-bar select,.music-row input,.find-form select,.extra-fields input,.extra-fields textarea,.find-form textarea{
+  min-width:0;max-width:100%;background:var(--surface);color:inherit;padding:10px;border-radius:9px;border:1px solid var(--border-strong)
+}
+.find-bar input{flex:1 1 220px}
+.find-form,.extra-fields[open],#findsWorkspace:not([hidden]),.find-rows{display:grid;gap:14px;min-width:0}
+.find-form .field,.extra-fields .field{display:grid;gap:6px;min-width:0}
+.find-form textarea,.extra-fields textarea{width:100%;min-height:90px;resize:vertical}
+.extra-fields{margin-block:10px;grid-column:1/-1}
+.extra-fields summary{cursor:pointer;color:var(--text-muted);font-size:.92rem;padding:9px 0}
+.extra-fields summary:hover{color:var(--text)}
+.music-row{margin:8px 0}
+.music-row input{flex:1 1 100px;width:100px}
+.album-grid,.find-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr));gap:14px}
+.album-grid{grid-template-columns:repeat(auto-fill,minmax(124px,1fr))}
+.music-item{display:block;text-decoration:none;color:inherit;overflow-wrap:anywhere}
+.music-item img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;margin-bottom:8px}
+.find-dirs{margin-bottom:16px}
+.find-dirs button{white-space:normal;overflow-wrap:anywhere}
+.find-card,.showcase-card{position:relative;padding:0;overflow:hidden;border:1px solid var(--border-strong);background:var(--surface);color:inherit;text-align:left;cursor:pointer;border-radius:12px;transition:border-color .16s}
+.find-card:hover,.showcase-card:hover{border-color:var(--text-muted)}
+.find-preview{width:100%;aspect-ratio:16/9;object-fit:cover;display:block}
+.find-card strong,.find-card small{display:block;margin:12px 15px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.find-card small{color:var(--text-muted)}
+.find-rows{gap:5px}
+.find-rows .find-card{display:grid;grid-template-columns:35% 65%}
+body[data-section] .cards-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--tile,var(--normal,260px))),1fr))}
+body:is([data-section=books],[data-section=movies],[data-section=music]){--normal:195px}
+body.compact[data-section]{--normal:185px}
+.posters .cards-grid{gap:10px}
+.showcase-card{aspect-ratio:16/9}
+[data-section=music] .showcase-card{aspect-ratio:1}
+:is([data-section=movies],[data-section=books]) .showcase-card{aspect-ratio:2/3}
+.showcase-card img{display:block;width:100%;height:100%;object-fit:cover}
+.showcase-card span{position:absolute;inset:auto 0 0;padding:34px 12px 12px;background:linear-gradient(transparent,#000e);color:white;opacity:0;transition:opacity .18s}
+.showcase-card:is(:hover,:focus-visible) span{opacity:1}
+.posters .add-card-tile{min-height:0}
+#explore:has(.record-hero){width:min(900px,95vw);max-height:93dvh}
+#explore .record-hero{background:linear-gradient(118deg,var(--tint,#7187af28),transparent 58%),var(--surface)}
+#explore .recordReview{white-space:pre-wrap;line-height:1.72;overflow-wrap:anywhere}
+#exploreBody:has(.record-hero){gap:15px}
+#exploreBody .record-hero-inner{padding:clamp(16px,3vw,34px)}
+@media(min-width:760px){
+ #exploreBody .record-hero-cover-wrap{width:clamp(185px,24vw,290px);flex-shrink:0}
+ #exploreBody .record-hero-cover-wrap:is(.is-square,.is-poster){width:175px}
+ #explore:has(.record-hero) .exploreHead h2{font-size:1.45rem}
+}
+@media(max-width:720px){
+ .toolbar-controls .search-group{flex:0 0 auto}
+ .filters-group,.view-switch{flex-wrap:wrap;min-width:0}
+ body:is([data-section=music],[data-section=movies],[data-section=books],.compact,.posters){--normal:140px}
+ .view-switch .view-btn{padding-inline:8px}
+ .find-bar>*{max-width:100%}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+#exploreBody .record-hero-bg{opacity:.12}
+#exploreBody .record-hero-info small{color:var(--text)}
+#exploreBody .recordReview{max-width:100%;padding:16px 18px}
+#exploreBody mark{background:#dfb55940;color:inherit}
+#albumResults{display:flex;flex-wrap:wrap;gap:6px}
+#exploreBody .music-row input{width:auto}
+#exploreBody .find-form input[type=color]{height:46px}
+@media(max-width:680px){#exploreBody .record-hero-inner{padding:0}#exploreBody .record-hero-cover-wrap{max-width:100%}}
+@media(hover:none){.showcase-card span{opacity:1;font-size:.75rem;padding:22px 8px 8px}}
+#updateNotice:not([hidden]){
+  position:fixed;right:16px;bottom:max(16px,env(safe-area-inset-bottom));z-index:90;
+  display:flex;flex-wrap:wrap;align-items:center;gap:10px;
+  max-width:calc(100vw - 32px);padding:12px 14px;border-radius:12px;
+  font-size:.87rem;background:var(--surface);color:var(--text);
+  border:1px solid var(--border-strong);box-shadow:0 8px 26px #0004
+}
+#updateControls{margin-bottom:16px}
