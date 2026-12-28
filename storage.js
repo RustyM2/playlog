@@ -24,6 +24,7 @@ function openDatabase() {
       if (!db.objectStoreNames.contains(BOOKS_STORE_NAME)) {
         db.createObjectStore(BOOKS_STORE_NAME, { keyPath: "id" });
       }
+      for(const name of ["diary","attachments"]) if(!db.objectStoreNames.contains(name)) db.createObjectStore(name,{keyPath:"id"});
       if (!db.objectStoreNames.contains("finds")) db.createObjectStore("finds", {keyPath:"id"});
       if (!db.objectStoreNames.contains(NOTES_STORE_NAME)) {
         db.createObjectStore(NOTES_STORE_NAME, { keyPath: "id" });
@@ -127,9 +128,9 @@ async function initializeStorage() {
       if (!getLsFlag(lsKey + "_pending")) continue;
       const fallback = readLocalStorageList(lsKey);
       if (!fallback) continue;
-      const normalizer = {games: normalizeGameRecord, movies: normalizeMovieRecord, music: normalizeMusicRecord, books: normalizeBookRecord, finds: normalizeFind, notes: normalizeNoteRecord}[key];
+      const normalizer = {games: normalizeGameRecord, movies: normalizeMovieRecord, music: normalizeMusicRecord, books: normalizeBookRecord, diary: normalizeDiary, finds: normalizeFind, notes: normalizeNoteRecord}[key];
       const current = await idbGetAll(dbInstance,key);
-      await idbSaveAll(dbInstance,key,mergeRecords(current,fallback,normalizer));
+      await idbSaveAll(dbInstance,key,key==="diary"?mergeDiary(current,fallback):mergeRecords(current,fallback,normalizer));
       setLsFlag(lsKey + "_pending","");
     }
     let loadedGames = [];
@@ -212,7 +213,7 @@ async function initializeStorage() {
     setLsFlag("music_migrated", "1");
     setLsFlag("books_migrated", "1");
     setLsFlag("notes_migrated", "1");
-    return { games: loadedGames, movies: loadedMovies, music: loadedMusic, books: loadedBooks, finds: (await idbGetAll(dbInstance,"finds")).map(normalizeFind), notes: loadedNotes, migratedCount };
+    return { games: loadedGames, movies: loadedMovies, music: loadedMusic, books: loadedBooks, diary: (await idbGetAll(dbInstance,"diary")).map(normalizeDiary), finds: (await idbGetAll(dbInstance,"finds")).map(normalizeFind), notes: loadedNotes, migratedCount };
   } catch (err) {
     console.error("[PlayLog IDB] initializeStorage failed, falling back to localStorage:", err);
     usingIndexedDB = false;
@@ -221,7 +222,7 @@ async function initializeStorage() {
       movies: legacyMovies ? legacyMovies.map((item) => normalizeMovieRecord(item)) : cloneList(DEFAULT_MOVIES),
       music: legacyMusic ? legacyMusic.map((item) => normalizeMusicRecord(item)) : [],
       books: legacyBooks ? legacyBooks.map((item) => normalizeBookRecord(item)) : [],
-      finds: (readLocalStorageList("playlog_finds_v1")||[]).map(normalizeFind), notes: legacyNotes ? legacyNotes.map((item) => normalizeNoteRecord(item)) : [],
+      diary: (readLocalStorageList("playlog_diary_v1")||[]).map(normalizeDiary), finds: (readLocalStorageList("playlog_finds_v1")||[]).map(normalizeFind), notes: legacyNotes ? legacyNotes.map((item) => normalizeNoteRecord(item)) : [],
       migratedCount: 0
     };
   }
@@ -244,6 +245,7 @@ function getStoreNameForSection(section) {
   if (section === "movies") return MOVIES_STORE_NAME;
   if (section === "music") return MUSIC_STORE_NAME;
   if (section === "books") return BOOKS_STORE_NAME;
+  if(section==="diary") return "diary";
   if(section==="finds") return "finds";
   if (section === "notes") return NOTES_STORE_NAME;
   return STORE_NAME;
@@ -253,6 +255,7 @@ function getLsKeyForSection(section) {
   if (section === "movies") return MOVIES_STORAGE_KEY;
   if (section === "music") return MUSIC_STORAGE_KEY;
   if (section === "books") return BOOKS_STORAGE_KEY;
+  if(section==="diary") return "playlog_diary_v1";
   if(section==="finds") return "playlog_finds_v1";
   if (section === "notes") return NOTES_STORAGE_KEY;
   return STORAGE_KEY;
@@ -703,6 +706,7 @@ function normalizeNoteRecord(item) {
     remindAt: toIsoTimestamp(safe.remindAt),
     folder: String(safe.folder || ""),
     pictures: cleanPictures(safe.pictures),
+    pictureRefs:Array.isArray(safe.pictureRefs)?safe.pictureRefs.filter(id=>photoKey.test(id)):[],
     history: cleanHistory(safe.history),
     tag: typeof safe.tag === "string" ? normalizeGenreString(safe.tag) : "",
     pinned: Boolean(safe.pinned),

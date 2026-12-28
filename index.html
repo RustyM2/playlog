@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?build=19">
+  <link rel="stylesheet" href="style.css?build=23">
 </head>
 <body>
   <header class="topbar">
@@ -86,6 +86,7 @@
               <span class="mode-count" id="sidebarBooksCount">0</span>
             </button>
             <button id="findsNav" class="sidebar-nav-btn" type="button" data-section="finds"><span>◇　Находки</span><span class="mode-count" id="findCount"></span></button>
+            <button class="sidebar-nav-btn" type="button" data-section="diary"><span class="sidebar-item-label"><svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="4" width="16" height="17" rx="3"/><path d="M8 2v5m8-5v5M4 10h16M8 14h5m-5 3h8"/></svg>Дневник</span><span class="mode-count" id="diaryCount"></span></button>
             <button class="sidebar-nav-btn" type="button" data-section="notes">
               <span class="sidebar-item-label">
                 <svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
@@ -182,6 +183,7 @@
     </div>
 
     <!-- Двухпанельное рабочее пространство «Заметки» -->
+    <section id="diaryWorkspace" aria-label="Дневник" hidden></section>
     <section id="findsWorkspace" hidden></section>
     <section class="notes-workspace" id="notesWorkspace" hidden aria-label="Заметки">
       <aside class="notes-sidebar" id="notesSidebar" aria-label="Список заметок">
@@ -1172,7 +1174,7 @@ Disco Elysium"
             <label class="btn btn-ghost file-label" for="importJsonInput">Импорт JSON</label>
             <input id="importJsonInput" type="file" accept=".json,application/json" hidden>
           </div>
-          <p>Загруженные обложки, изображения и версии заметок остаются на устройстве. Для переноса сохрани полный JSON. Ссылки на внешние изображения требуют доступа к источнику.</p><div id="snapshots"></div>
+          <p>Текст дневника и история его изменений синхронизируются при входе. Без подключения Drive фото и обложки остаются на устройстве. История заметок хранится локально. Для переноса сохрани полный JSON. Ссылки на внешние изображения требуют доступа к источнику.</p><div id="snapshots"></div>
         </div>
 
         <div class="settings-block">
@@ -1300,6 +1302,13 @@ Disco Elysium"
 
         <div id="syncSignedInSection" class="sync-auth-box" hidden>
           <p class="field-hint">Вход выполнен: <strong id="syncSignedInEmail"></strong></p>
+          <details class="extra-fields" id="driveSettings">
+            <summary>Фотографии · Google Drive</summary>
+            <p class="field-hint">Только новые изображения после подключения на этом устройстве. Приватная папка PlayLog, до 5 МБ на файл. Нужен доступ Google. Удаление из коллекции не удаляет файлы из Drive.</p>
+            <div id="driveStatus" class="field-hint" role="status"></div>
+            <div class="j-row"><button id="driveConnect" type="button" class="btn btn-secondary btn-compact">Подключить Google Drive</button>
+              <button id="driveStop" type="button" class="btn btn-ghost btn-compact" hidden>Отключить</button></div>
+          </details>
           <button class="btn btn-danger btn-compact" id="syncSignOutBtn" type="button">Выйти</button>
         </div>
       </div>
@@ -1325,26 +1334,30 @@ Disco Elysium"
 
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
-  <script src="data.js?build=19" defer></script>
-  <script src="storage.js?build=19" defer></script>
-  <script src="ui.js?build=19" defer></script>
-  <script src="games.js?build=19" defer></script>
-  <script src="movies.js?build=19" defer></script>
-  <script src="music.js?build=19" defer></script>
-  <script src="books.js?build=19" defer></script>
-  <script src="notes.js?build=19" defer></script>
-  <script src="backup.js?build=19" defer></script>
-  <script src="sync.js?build=19" defer></script>
-  <script src="library.js?build=19" defer></script>
-  <script src="explore.js?build=19" defer></script>
-  <script src="finds.js?build=19" defer></script>
-  <script src="media.js?build=19" defer></script>
+  <script src="data.js?build=23" defer></script>
+  <script src="storage.js?build=23" defer></script>
+  <script src="ui.js?build=23" defer></script>
+  <script src="games.js?build=23" defer></script>
+  <script src="movies.js?build=23" defer></script>
+  <script src="music.js?build=23" defer></script>
+  <script src="books.js?build=23" defer></script>
+  <script src="notes.js?build=23" defer></script>
+  <script src="backup.js?build=23" defer></script>
+  <script src="sync.js?build=23" defer></script>
+  <script src="library.js?build=23" defer></script>
+  <script src="explore.js?build=23" defer></script>
+  <script src="finds.js?build=23" defer></script>
+  <script src="media.js?build=23" defer></script>
   <aside id="updateNotice" role="status" hidden>
     <span>Доступно обновление PlayLog</span>
     <button id="installUpdate" class="btn btn-primary btn-compact" type="button">Обновить</button>
     <button id="laterUpdate" class="btn btn-ghost btn-compact" type="button">Позже</button>
   </aside>
-  <script src="updates.js?build=19" defer></script>
-  <script src="app.js?build=19" defer></script>
+  <script src="updates.js?build=23" defer></script>
+  <script src="editor.js?build=23" defer></script>
+  <script src="journal.js?build=23" defer></script>
+  <script src="diary.js?build=23" defer></script>
+  <script src="drive.js?build=23" defer></script>
+  <script src="app.js?build=23" defer></script>
 </body>
 </html>

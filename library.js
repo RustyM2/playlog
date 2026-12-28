@@ -1,4 +1,4 @@
-const libraryKeys = ["games", "movies", "music", "books", "notes", "finds"];
+const libraryKeys = ["games", "movies", "music", "books", "notes", "finds", "diary"];
 
 function purgeRecord(item, time = nowIso()) {
   return {id: item.id, purged: true, deletedAt: time, updatedAt: time};
@@ -47,7 +47,7 @@ async function readCloudLibrary(tx,ref){
     if(parts.some(p=>!Array.isArray(p?.items)))throw Error("Неполная копия в облаке");
     const items=parts.flatMap(p=>p.items);
     if(items.some(x=>!x?.id)) throw Error("В облачной записи нет идентификатора");
-    data[key]={items,count,present:!!head,parts};
+    data[key]={items:key==="diary"?unpackDiary(items):items,count,present:!!head,parts};
   }));
   return {data,meta,pagination};
 }
@@ -58,7 +58,7 @@ async function commitCloudLibrary(db,api,uid,payload){
     const index={};
     const normalizers=[normalizeGameRecord,normalizeMovieRecord,normalizeMusicRecord,normalizeBookRecord,normalizeNoteRecord,normalizeFind];
     libraryKeys.forEach((key,i)=>{
-      const items=mergeRecords(payload[key],data[key].items,normalizers[i]);
+      const items=key==="diary"?packDiary(mergeDiary(payload.diary,data.diary.items)):mergeRecords(payload[key],data[key].items,normalizers[i]);
       const safe=sanitizeForFirestore(key==="notes"?items.map(cloudNote):stripLocalCoversForCloud(items));
       const pages=cloudPages(safe);
       if (pages.length>1) index[key]=pages.length;
@@ -88,7 +88,7 @@ function writeTransaction(keys, write) {
 
 async function persistLibrary(skipCloud = false) {
   try {
-    const data = {games, movies, music, books, notes, finds};
+    const data = {games, movies, music, books, notes, finds, diary};
     await writeTransaction(libraryKeys, tx => {
       for (const key of libraryKeys) {
         const store = tx.objectStore(key);
@@ -122,7 +122,7 @@ async function saveSnapshot(label, daily = false) {
     });
     const group = list.filter(s => s.daily === daily).sort((a,b) => b.id.localeCompare(a.id));
     if (daily && group[0]?.day === getLocalIsoDate()) return true;
-    const snapshot = {id: nowIso(), label, daily, day: getLocalIsoDate(), games, movies, music, books, notes, finds, musicFolders: getMusicFolders(true)};
+    const snapshot = {id: nowIso(), label, daily, day: getLocalIsoDate(), games, movies, music, books, notes, finds, diary, musicFolders: getMusicFolders(true)};
     await writeTransaction(["snapshots"], tx => {
       const store = tx.objectStore("snapshots");
       store.put(snapshot);
@@ -149,8 +149,9 @@ async function listSnapshots() {
     btn.className = "btn btn-secondary";
     btn.textContent = "↓ " + s.label + " · " + new Date(s.id).toLocaleString("ru");
     btn.onclick = async () => {
-      const data = {version: 7, musicFolders: s.musicFolders};
+      const data = {version: 8, musicFolders: s.musicFolders};
       for (const key of libraryKeys) if (Array.isArray(s[key])) data[key] = await serializeListForStorage(s[key] || []);
+      data.attachments=await exportAttachments(s.diary);
       downloadFile(JSON.stringify(data), "PlayLog-" + s.day + ".json", "application/json");
     };
     box.append(btn,action("Найти запись для восстановления",()=>browseSnapshot(s)));
@@ -221,6 +222,7 @@ async function saveFormRecord(section, payload, list) {
     const duplicate = list.find(item => !item.deletedAt && item.title.trim().toLowerCase() === payload.title.trim().toLowerCase());
     if (duplicate && !window.confirm("«"+duplicate.title+"» уже есть в коллекции. Добавить ещё одну запись?")) return false;
   }
+  await DriveImages.prepare(payload,list[index]);
   recordEvent(list[index],payload);
   const next = [...list];
   if (index < 0) next.unshift(payload);

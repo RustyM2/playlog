@@ -3918,3 +3918,107 @@ body.compact[data-section]{--normal:185px}
   border:1px solid var(--border-strong);box-shadow:0 8px 26px #0004
 }
 #updateControls{margin-bottom:16px}
+
+/* Дневник */
+body[data-section=diary] :is(.sidebar-view-section,#openAddBtn),#diaryWorkspace #jBrowse{display:none}
+#diaryWorkspace:not([hidden]){display:grid;grid-template-columns:268px minmax(0,1fr);gap:clamp(18px,3vw,44px);align-items:start}
+#diaryWorkspace :is(button,summary){display:inline-flex;align-items:center;justify-content:center;cursor:pointer;min-height:32px;min-width:30px;background:none;border:1px solid transparent;color:var(--text-muted);border-radius:8px;transition:background .14s,color .14s;padding:4px 7px;font-size:13px;line-height:1.35;white-space:nowrap}
+#diaryWorkspace :is(button,summary):hover:not(:disabled),#diaryWorkspace :is(.j-on,[aria-pressed=true]){background:var(--surface-hover);color:var(--text)}
+#diaryWorkspace button:disabled{opacity:.36;cursor:default}
+#diaryWorkspace :is(button,summary,input,select):focus-visible{outline:2px solid var(--border-strong);outline-offset:1px}
+#diaryWorkspace #jSide{min-width:0;position:sticky;top:84px;max-height:calc(100dvh - 95px);overflow-y:auto;scrollbar-width:thin}
+.j-cal,#jPage{background:var(--surface);border:1px solid var(--border);border-radius:18px}
+.j-cal{padding:12px}
+.j-row{display:flex;align-items:center;gap:4px}
+.j-cal select,.j-cal input,#jQuery,#jTitle{border:0;box-shadow:none;min-width:0;color:var(--text);background:none;border-radius:6px;padding:4px}
+.j-cal select{font-size:14px;text-transform:capitalize;font-weight:600;flex:1}
+.j-cal #jYear{font-size:13px;width:61px;color:var(--text-muted)}
+#diaryWorkspace :is(#jPrev,#jNext,#jPrevMonth,#jNextMonth){font-size:22px;line-height:1}
+#jDays{margin:10px 0;display:grid;grid-template-columns:repeat(7,1fr);text-align:center}
+#diaryWorkspace small,#jListLabel,.j-version summary{color:var(--text-muted);font-weight:500;font-size:12px}
+#jDays small{padding-block:4px}
+#diaryWorkspace #jDays button{position:relative;color:var(--text);font-size:12px;font-variant-numeric:tabular-nums}
+#jDays .j-mark:after{content:"";position:absolute;bottom:2px;width:4px;height:4px;background:currentColor;border-radius:50%}
+#jDays .j-gold:after{background:#d9a354}
+#diaryWorkspace #jDays .j-current{border-color:var(--border-strong)}
+#diaryWorkspace :is(#jTrash,#jConflict){display:flex;background:var(--surface-hover);margin:0 0 10px;white-space:normal}
+#diaryWorkspace #jDays .j-picked:not(:hover){background:var(--accent);color:var(--accent-text)}
+.j-quick{padding-top:10px;border-top:1px solid var(--border)}
+.j-quick button{flex:1}
+.j-search{margin:16px 0;border:1px solid var(--border);border-radius:12px;padding:3px 6px;background:var(--surface)}
+#jQuery{flex:1;font-size:13px}
+#jListLabel,#jWeek{letter-spacing:.08em;text-transform:uppercase;margin:17px 8px 7px;font-size:11px}
+#jList>small{display:block;padding:5px 8px}
+#diaryWorkspace #jList button{width:100%;gap:10px;justify-content:flex-start;min-height:38px;color:var(--text)}
+#jList span{overflow:hidden;text-overflow:ellipsis}
+#jPage{min-width:0;min-height:calc(100dvh - 120px);padding:12px clamp(14px,3vw,44px) 64px}
+.j-heading{position:sticky;top:var(--j-bar,64px);z-index:6;background:var(--surface);padding:5px 0;border-bottom:1px solid var(--border)}
+#diaryWorkspace #jStatus{margin-right:auto;font-size:11px;white-space:normal;text-align:left;padding:2px}
+#diaryWorkspace #jMode{color:var(--text);background:var(--surface-hover);padding-inline:12px}
+#diaryWorkspace :is(#jFocus,#jFavorite,#jFilter){font-size:19px}
+#diaryWorkspace #jFocus{font-size:17px}
+#diaryWorkspace :is(#jFavorite,#jFilter)[aria-pressed=true]{color:#dfb559}
+#jMenu{position:relative}
+#jMenu summary::-webkit-details-marker{display:none}
+#jMenu>div{position:absolute;right:0;top:100%;padding:8px;width:195px;background:var(--surface);border:1px solid var(--border-strong);border-radius:14px;box-shadow:0 10px 30px #0003}
+#jMenu label{display:grid;gap:4px;padding:8px;font-size:12px;color:var(--text-muted)}
+#jMenu input{width:100%;accent-color:var(--accent)}
+#diaryWorkspace #jDelete{color:#ed7777}
+.j-paper{max-width:720px;margin:clamp(22px,4vw,50px) auto 0}
+#jWeek{margin:0}
+#jDate{font-size:clamp(21px,2.3vw,29px);font-weight:600;letter-spacing:-.035em;margin:3px 0 16px}
+#diaryWorkspace #jTitle{width:100%;font-size:1.23em;line-height:1.5;font-weight:600;padding:4px 0;margin:0 0 13px;outline:none}
+#jToolbar{display:flex;align-items:center;overflow:auto;scrollbar-width:thin;gap:2px;border-block:1px solid var(--border);padding:4px 0;background:var(--surface);position:sticky;top:calc(var(--j-bar,64px) + 43px);z-index:5}
+#jToolbar [data-mark=bold]{font-weight:800}
+#jToolbar [data-mark=italic]{font-family:Georgia,serif;font-style:italic}
+#jToolbar [data-mark=strike]{text-decoration:line-through}
+#jEditor{position:relative}
+#jEditor .ProseMirror{min-height:45dvh;outline:none;line-height:1.78;font-size:var(--j-size);overflow-wrap:anywhere;padding:16px 0;scroll-padding-block:125px;caret-color:var(--text)}
+#jEditor .ProseMirror>*{scroll-margin-top:160px}
+#jEditor.j-empty:before{content:"О чём хочется написать?";pointer-events:none;position:absolute;top:16px;font-size:var(--j-size);line-height:1.78;color:var(--text-muted)}
+#jEditor p{margin:0 0 .65em}
+#jEditor li p{margin:0}
+#jEditor h2{margin:1em 0 .4em;font-size:1.25em}
+#jEditor blockquote{margin:1em 0;border-left:2px solid var(--text-muted);color:var(--text-muted);padding-left:1em}
+#jEditor a{color:inherit;text-underline-offset:3px}
+#jEditor figure{margin:18px 0;position:relative;cursor:grab;text-align:center}
+#jEditor .ProseMirror-selectednode{outline:1px solid var(--border-strong)}
+#jEditor img,.j-large,.j-version img{display:block;margin:auto;max-width:100%;max-height:68dvh;border-radius:12px;object-fit:contain;cursor:zoom-in}
+#explore:has(.j-large){width:min(96vw,1400px)}
+.j-large{max-height:78dvh;cursor:default}
+#jEditor figcaption{font-size:13px;color:var(--text-muted);margin-top:6px}
+.j-photo-tools{display:inline-flex;border-radius:9px;background:var(--surface-hover)}
+.j-reading .j-photo-tools{display:none}
+.j-version{padding:10px;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
+.j-version summary{cursor:pointer}
+.j-version p{white-space:pre-wrap}
+.j-focus :is(.topbar,#jSide,#jBrowse){display:none!important}
+.j-focus #diaryWorkspace:not([hidden]){display:block;max-width:800px;margin:auto;--j-bar:0px!important}
+.j-focus #jPage,.j-focus .j-heading,.j-focus #jToolbar{background:var(--bg);border-color:transparent}
+.j-focus #jPage{padding:0 4px}
+@media(max-width:790px){
+  #diaryWorkspace:not([hidden]){display:block}
+  #diaryWorkspace:not([hidden]) #jBrowse{display:flex;width:100%;margin-bottom:8px;background:var(--surface)}
+  #diaryWorkspace #jSide{display:none;position:static;max-height:none}
+  #diaryWorkspace.j-browsing #jSide{display:block;max-width:480px;margin:auto}
+  .j-browsing #jPage{display:none}
+  #jPage{padding:4px 12px max(48px,env(safe-area-inset-bottom));min-height:75dvh;border-radius:12px}
+  .j-heading{gap:0}
+  #diaryWorkspace .j-heading button,#diaryWorkspace .j-heading summary{padding-inline:4px;min-width:26px}
+  #diaryWorkspace #jStatus{font-size:10px}
+  #diaryWorkspace #jMode{padding-inline:6px}
+  #jToolbar{scrollbar-width:none}
+  #diaryWorkspace #jToolbar button{min-width:35px;min-height:36px}
+  #jQuery,#jEditor .ProseMirror{font-size:max(16px,var(--j-size))}
+  #diaryWorkspace #jDays button{min-height:39px}
+}
+
+#diaryWorkspace:not(.j-calendar) #jCalBar,.j-focus #jCalendar,#diaryWorkspace.j-calendar :is(#jPage,#jBrowse,#jList,#jListLabel,.j-search){display:none!important}
+#diaryWorkspace.j-calendar:not([hidden]){display:block}
+#diaryWorkspace.j-calendar #jSide{display:block;position:static;max-height:none;max-width:510px;margin:clamp(8px,8vh,96px) auto}
+#diaryWorkspace.j-calendar #jCalBar{display:flex!important;margin-bottom:12px}
+#diaryWorkspace.j-calendar .j-cal{padding:clamp(10px,3vw,28px)}
+#diaryWorkspace.j-calendar #jDays button{font-size:14px;min-height:clamp(36px,6vh,54px);margin:2px}
+#diaryWorkspace.j-calendar #jDays .j-mark:after{bottom:5px}
+#diaryWorkspace .j-reading #jEditor.j-empty:before{content:"За этот день нет текста"}
+@media(max-width:400px){#diaryWorkspace .j-heading .j-row{gap:0}#diaryWorkspace .j-heading #jStatus{max-width:64px;overflow-wrap:anywhere}}

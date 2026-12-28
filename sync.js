@@ -230,6 +230,7 @@ const CloudSyncAdapter = {
     if (uid !== currentFirebaseUser?.uid) throw Error("Аккаунт изменился");
 
     await commitCloudLibrary(db, fsMod, uid, payload);
+    setTimeout(()=>DriveImages.run(),0);
     return true;
   }
 };
@@ -240,6 +241,7 @@ const CloudSyncAdapter = {
 
 function stripLocalCoversForCloud(list) {
   return list.map((item) => {
+    if(item.albums?.length)item={...item,albums:item.albums.map(x=>isLocalCoverValue(x.cover)?{...x,cover:""}:x)};
     const isLocalBlob = item.cover instanceof Blob;
     const isDataUrl = typeof item.cover === "string" && item.cover.startsWith("data:image/");
     if (isLocalBlob || isDataUrl) {
@@ -249,6 +251,13 @@ function stripLocalCoversForCloud(list) {
   });
 }
 
+function preserveAlbumImages(local,remote) {
+  if(!local.albums?.length||!remote.albums?.length)return;
+  for(const album of remote.albums){
+    const old=local.albums.find(a=>a.title===album.title&&a.year===album.year);
+    if(!album.cover&&isLocalCoverValue(old?.cover))album.cover=old.cover;
+  }
+}
 function isLocalCoverValue(cover) {
   return cover instanceof Blob || (typeof cover === "string" && cover.startsWith("data:image/"));
 }
@@ -260,12 +269,13 @@ function isLocalCoverValue(cover) {
  */
 async function buildSyncedPayload() {
   return {
-    version: 7,
+    version: 8,
     updatedAt: nowIso(),
     games: stripLocalCoversForCloud(games),
     movies: stripLocalCoversForCloud(movies),
     music: stripLocalCoversForCloud(music),
     books: stripLocalCoversForCloud(books),
+    diary,
     finds: stripLocalCoversForCloud(finds),
     notes: notes.map((n) => sanitizeForFirestore(cloudNote(n))),
     musicFolders: getMusicFolders(true)
@@ -303,9 +313,10 @@ function mergeRecords(localItems, remoteItems, normalizer) {
       if (remoteUpdated > localUpdated || (remoteUpdated === localUpdated && remote.purged)) map.set(remote.id, remote);
     } else if (remoteUpdated > localUpdated || (remoteUpdated === localUpdated && (!local.deletedAt || remote.deletedAt))) {
       // An older app cannot deliberately clear fields it never sent.
-      for (const field of ["description","plot","events","creator","mediaYear","albums","tracks"]) {
+      for (const field of ["description","plot","events","creator","mediaYear","albums","tracks","coverRef","pictureRefs"]) {
         if (!(field in raw) && field in local) remote[field] = local[field];
       }
+      preserveAlbumImages(local,remote);
       const preservedCover = !remote.cover && isLocalCoverValue(local.cover) ? local.cover : remote.cover;
       if ("text" in remote) map.set(remote.id, {...remote, pictures:local.pictures, history:local.history});
       else map.set(remote.id, { ...remote, cover: preservedCover, ...(preservedCover && !remote.cover ? {coverPos:local.coverPos,coverZoom:local.coverZoom}: {}) });
@@ -341,12 +352,13 @@ function closeSyncConflictModal() {
 }
 
 function mergeCloudData(remote, replace) {
-  const local={games,movies,music,books,notes,finds};
+  const local={games,movies,music,books,notes,finds,diary};
   const normalize={games:normalizeGameRecord,movies:normalizeMovieRecord,books:normalizeBookRecord,
     music:normalizeMusicRecord,notes:normalizeNoteRecord,finds:normalizeFind};
   const next={};
   for (const key of libraryKeys) {
-    if (!Array.isArray(remote[key])) { next[key]=local[key]; continue; }
+    if (!Array.isArray(remote[key])) { next[key]=replace&&key==="diary"?[]:local[key]; continue; }
+    if(key==="diary"){next[key]=mergeDiary(replace?[]:local.diary,remote.diary);continue}
     if (!replace) {
       next[key]=mergeRecords(local[key],remote[key],normalize[key]);
       continue;
@@ -356,6 +368,7 @@ function mergeCloudData(remote, replace) {
       const item=normalize[key](raw);
       const old=originals.get(item.id);
       if (!old || item.purged) return item;
+      preserveAlbumImages(old,item);
       if (key==="notes") Object.assign(item,{pictures:old.pictures,history:old.history});
       else if (!item.cover && isLocalCoverValue(old.cover)) {
         Object.assign(item,{cover:old.cover,coverZoom:old.coverZoom,coverPos:old.coverPos});
@@ -367,12 +380,12 @@ function mergeCloudData(remote, replace) {
 }
 
 async function applyCloudData(remote,replace=false) {
-  const previous={games,movies,music,books,notes,finds};
+  const previous={games,movies,music,books,notes,finds,diary};
   // Compute the whole next state before touching any section.
   const next=mergeCloudData(remote,replace);
-  ({games,movies,music,books,notes,finds}=next);
+  ({games,movies,music,books,notes,finds,diary}=next);
   if (!await persistLibrary(true)) {
-    ({games,movies,music,books,notes,finds}=previous);
+    ({games,movies,music,books,notes,finds,diary}=previous);
     return false;
   }
   if (Array.isArray(remote.musicFolders)) {
@@ -437,6 +450,7 @@ function formatShortTime(isoStr) {
 }
 
 function updateSyncStatusUi() {
+  if(typeof DriveImages!=="undefined")DriveImages.refresh();
   if (!dom.sidebarSyncDot || !dom.sidebarSyncLabel) return;
   const isOnline = typeof navigator !== "undefined" ? navigator.onLine : true;
   const configured = CloudSyncAdapter.isConfigured();
@@ -531,7 +545,7 @@ async function handleSyncNow(isAuto = false) {
       movies.some((m) => !m.deletedAt) ||
       music.some((m) => !m.deletedAt) ||
       books.some((b) => !b.deletedAt) ||
-      finds.length > 0 || notes.some((n) => !n.deletedAt);
+      diary.length > 0 || finds.length > 0 || notes.some((n) => !n.deletedAt);
 
     if (remote && (!meta.initialized || meta.uid!==account) && hasLocalData) {
       openSyncConflictModal(remote);

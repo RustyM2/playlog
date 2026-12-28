@@ -53,7 +53,7 @@ function updateLastBackupIndicator() {
 
 async function updateStorageMeter() {
   let dataBytes = 0;
-  [...games, ...movies, ...music, ...books, ...finds, ...notes].forEach((item) => {
+  [...games, ...movies, ...music, ...books, ...finds, ...notes, ...diary].forEach((item) => {
     if (item.cover instanceof Blob) {
       dataBytes += item.cover.size;
       const meta = { ...item, cover: "" };
@@ -62,6 +62,12 @@ async function updateStorageMeter() {
       dataBytes += new Blob([JSON.stringify(item)]).size;
     }
   });
+  if(usingIndexedDB){
+    for(const id of journalPhotoIds(diary)){
+      const file=await getAttachment(id).catch(()=>null);
+      dataBytes+=file?.size||0;
+    }
+  }
   const formattedSize = formatBytes(dataBytes);
 
   if (usingIndexedDB) {
@@ -99,13 +105,14 @@ function formatBytes(bytes) {
 
 async function buildJsonBackupPayload() {
   return {
-    version: 7,
+    version: 8,
     exportedAt: Date.now(),
     games: await serializeListForStorage(games),
     movies: await serializeListForStorage(movies),
     music: await serializeListForStorage(music),
     musicFolders: getMusicFolders(true),
     books: await serializeListForStorage(books),
+    diary, attachments: await exportAttachments(diary),
     finds: await serializeListForStorage(finds),
     notes: await serializeListForStorage(notes)
   };
@@ -119,10 +126,15 @@ function markBackupCompleted() {
 
 async function prepareBackup() {
   if (!await savePendingNotes()) {
-    showToast("Не удалось сохранить заметку. Копия не создана.");
+    showToast("Не удалось сохранить изменения. Копия не создана.");
     return null;
   }
-  try { return await buildJsonBackupPayload(); }
+  try {
+    const data=await buildJsonBackupPayload();
+    const missing=journalPhotoIds(data.diary).size-Object.keys(data.attachments).length;
+    if(missing && !confirm("На устройстве нет части фотографий дневника ("+missing+"). Они останутся ссылками. Продолжить экспорт?"))return null;
+    return data;
+  }
   catch { showToast("Не удалось прочитать данные. Копия не создана."); return null; }
 }
 
@@ -301,7 +313,7 @@ function handleImportJsonFile(e) {
   reader.onload = () => {
     try {
       const parsed = JSON.parse(reader.result);
-      if (Number(parsed?.version) > 7) {
+      if (Number(parsed?.version) > 8) {
         showToast("Эта копия создана в более новой версии PlayLog. Обнови приложение.");
         return;
       }
@@ -312,6 +324,7 @@ function handleImportJsonFile(e) {
       let importedMusicFolders = [];
       let importedBooks = [];
       let importedNotes = [];
+      const importedDiary=Array.isArray(parsed.diary)?parsed.diary.map(normalizeDiary):null;
       const importedFinds = Array.isArray(parsed.finds) ? parsed.finds.map(normalizeFind) : null;
       let hasMoviesPayload = false;
       let hasMusicPayload = false;
@@ -363,7 +376,7 @@ function handleImportJsonFile(e) {
 
       for (const key of libraryKeys) {
         const source = Array.isArray(parsed) ? (key === "games" ? parsed : undefined) : parsed[key];
-        const list = {games:importedGames,movies:importedMovies,music:importedMusic,books:importedBooks,finds:importedFinds,notes:importedNotes}[key];
+        const list = {games:importedGames,movies:importedMovies,music:importedMusic,books:importedBooks,diary:importedDiary,finds:importedFinds,notes:importedNotes}[key];
         if (source !== undefined && (!Array.isArray(source) || source.length !== list.length || new Set(list.map(x=>x.id)).size !== list.length)) throw new Error("Некорректный раздел");
       }
       const activeGamesInFile = importedGames.filter((g) => !g.deletedAt).length;
@@ -374,7 +387,7 @@ function handleImportJsonFile(e) {
 
       if (
         activeGamesInFile === 0 && activeMoviesInFile === 0 && activeMusicInFile === 0 && activeBooksInFile === 0 && activeNotesInFile === 0 &&
-        importedGames.length === 0 && importedMovies.length === 0 && importedMusic.length === 0 && importedBooks.length === 0 && importedNotes.length === 0 && !importedFinds?.length
+        importedGames.length === 0 && importedMovies.length === 0 && importedMusic.length === 0 && importedBooks.length === 0 && importedNotes.length === 0 && !importedFinds?.length && !importedDiary?.length
       ) {
         showToast("В файле не найдено подходящих записей.");
         return;
@@ -386,7 +399,7 @@ function handleImportJsonFile(e) {
         music: importedMusic,
         musicFolders: importedMusicFolders,
         books: importedBooks,
-        finds: importedFinds, notes: importedNotes,
+        diary: importedDiary, attachments:parsed.attachments, finds: importedFinds, notes: importedNotes,
         hasMoviesPayload,
         hasMusicPayload,
         hasMusicFoldersPayload,
@@ -412,6 +425,7 @@ function handleImportJsonFile(e) {
       } else {
         dom.importFileSummary.textContent = `Найден старый формат бэкапа игр (${activeGamesInFile} активных записей). Остальные разделы не будут затронуты.`;
       }
+      if(importedDiary) dom.importFileSummary.textContent += " Дневник: "+importedDiary.length;
       if(importedFinds) dom.importFileSummary.textContent += " Находки и папки: " + importedFinds.length;
       openModalWithFocus(dom.importModeModal);
     } catch {
@@ -439,21 +453,23 @@ async function applyPendingImport(mode) {
     hasMusicPayload,
     hasMusicFoldersPayload,
     hasBooksPayload,
-    hasNotesPayload, finds: impFinds
+    hasNotesPayload, diary:impDiary, attachments, finds: impFinds
   } = pendingImportPayload;
 
   const replace = mode === "replace";
   if (!await saveSnapshot("Перед импортом")) return;
-  const previous = {games,movies,music,books,notes,finds};
+  if(impDiary)try{await importAttachments(impDiary,attachments)}catch{return showToast("Не удалось восстановить вложения дневника")}
+  const previous = {games,movies,music,books,notes,finds,diary};
   const combine = replace ? replacementRecords : combineSection;
   if (hasGamesPayload) games = combine(games,impGames);
   if (hasMoviesPayload) movies = combine(movies,impMovies);
   if (hasMusicPayload) music = combine(music,impMusic);
   if (hasBooksPayload) books = combine(books,impBooks);
+  if(impDiary) diary=replace?replacementRecords(diary,impDiary).map(x=>x.purged?x:reviseDay(x,previous.diary.some(d=>d.id===x.id&&d.purged)?{createdAt:nowIso()}:{},true)):mergeDiary(diary,impDiary);
   if (impFinds) finds = combine(finds,impFinds);
   if (hasNotesPayload) notes = combine(notes,impNotes);
   if (!await persistLibrary()) {
-    ({games,movies,music,books,notes,finds}=previous);
+    ({games,movies,music,books,notes,finds,diary}=previous);
     return;
   }
   if (hasMusicFoldersPayload) {
@@ -490,7 +506,7 @@ function getTrashedItems() {
     .filter((n) => !n.purged && n.deletedAt !== null && Boolean(n.deletedAt))
     .map((item) => ({ section: "notes", item }));
 
-  return [...finds.filter(x=>x.deletedAt&&!x.purged).map(item=>({section:"finds",item})), ...trashedGames, ...trashedMovies, ...trashedMusic, ...trashedBooks, ...trashedNotes].sort(
+  return [...diary.filter(x=>x.deletedAt&&!x.purged).map(item=>({section:"diary",item})), ...finds.filter(x=>x.deletedAt&&!x.purged).map(item=>({section:"finds",item})), ...trashedGames, ...trashedMovies, ...trashedMusic, ...trashedBooks, ...trashedNotes].sort(
     (a, b) => toTimestampMs(b.item.deletedAt) - toTimestampMs(a.item.deletedAt)
   );
 }
@@ -528,7 +544,7 @@ function renderTrashList() {
 
     const title = document.createElement("div");
     title.className = "trash-item-title";
-    title.textContent = item.title || (item.text ? item.text.slice(0, 60) : "Без названия");
+    title.textContent = section==="diary"?dayLabel(item.id):item.title || (item.text ? item.text.slice(0, 60) : "Без названия");
 
     const sectionLabel = section === "movies"
       ? (item.mediaType === "series" ? "Сериалы" : "Фильмы")
@@ -536,7 +552,7 @@ function renderTrashList() {
         ? "Музыка"
         : section === "books"
           ? "Книга"
-          : section==="finds" ? "Находки" : section === "notes"
+          : section==="diary"?"Дневник":section==="finds" ? "Находки" : section === "notes"
             ? "Заметки"
             : (isSessionGame(item) ? "Сессионные игры" : "Сюжетные игры");
     const dateLabel = item.deletedAt ? formatDateRu(getLocalIsoDate(new Date(item.deletedAt))) : "";
@@ -568,24 +584,26 @@ function renderTrashList() {
 }
 
 async function restoreTrashedItem(section, id) {
-  const list = section==="finds" ? finds : section === "movies" ? movies : section === "music" ? music : section === "books" ? books : section === "notes" ? notes : games;
+  const list = section==="diary"?diary:section==="finds" ? finds : section === "movies" ? movies : section === "music" ? music : section === "books" ? books : section === "notes" ? notes : games;
   const idx = list.findIndex((entry) => entry.id === id);
   if (idx === -1) return;
 
-  const restored = { ...list[idx], deletedAt: null, updatedAt: nowIso() };
+  if(section==="diary" && (!list[idx].deletedAt || list[idx].purged))return;
+  const restored = section==="diary"?reviseDay(list[idx],{deletedAt:null},true):{ ...list[idx], deletedAt: null, updatedAt: nowIso() };
   if (!await persistPutItem(section,restored,list.map(x=>x.id===id?restored:x))) return showToast("Ошибка восстановления");
   list[idx] = restored;
   renderAll();
   renderTrashList();
-  showToast(`Восстановлено: ${restored.title || "заметка"}`);
+  showToast(`Восстановлено: ${restored.title || (section==="diary"?dayLabel(id):"заметка")}`);
 }
 
 async function deleteTrashedItemPermanently(section, id) {
-  const list = section==="finds" ? finds : section === "movies" ? movies : section === "music" ? music : section === "books" ? books : section === "notes" ? notes : games;
+  const list = section==="diary"?diary:section==="finds" ? finds : section === "movies" ? movies : section === "music" ? music : section === "books" ? books : section === "notes" ? notes : games;
   const idx = list.findIndex((entry) => entry.id === id);
   if (idx === -1) return;
 
-  const removedTitle = list[idx].title || "заметка";
+  if(!list[idx].deletedAt)return;
+  const removedTitle = list[idx].title || (section==="diary"?dayLabel(id):"заметка");
   revokeCoverObjectUrl(id);
   const marker = purgeRecord(list[idx]);
   if (!await persistPutItem(section, marker, list.map(x => x.id === id ? marker : x))) return showToast("Ошибка удаления");
@@ -604,14 +622,15 @@ function handleEmptyTrash() {
     `Будут удалены навсегда все записи в корзине (${trashed.length}). Это действие нельзя отменить.`,
     "Удалить навсегда",
     async () => {
-      const previous = {games:[...games], movies:[...movies], music:[...music], books:[...books], finds:[...finds], notes:[...notes]};
+      if(!await savePendingNotes())return;
+      const previous = {diary:[...diary],games:[...games], movies:[...movies], music:[...music], books:[...books], finds:[...finds], notes:[...notes]};
       for (const {section, item} of trashed) {
-        const list = {games,movies,music,books,notes,finds}[section];
+        const list = {games,movies,music,books,notes,finds,diary}[section];
         const idx = list.findIndex(entry=>entry.id===item.id && entry.deletedAt);
         if (idx>=0) list[idx] = purgeRecord(item);
       }
       if (!await persistLibrary()) {
-        ({games,movies,music,books,notes,finds}=previous);
+        ({games,movies,music,books,notes,finds,diary}=previous);
         return;
       }
       trashed.forEach(({item})=>revokeCoverObjectUrl(item.id));

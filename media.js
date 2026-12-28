@@ -1,8 +1,8 @@
 function mediaFields(x){
   const clean=list=>Array.isArray(list)?list.filter(a=>a&&typeof a.title==="string"&&a.title.trim()).map(a=>({
-    title:a.title.trim(), year:String(a.year||""),cover:sanitizeCoverUrl(a.cover||""),link:isSafeExternalUrl(a.link)?a.link:""
+    title:a.title.trim(), year:String(a.year||""),coverRef:photoKey.test(a.coverRef)?a.coverRef:"",cover:sanitizeCoverUrl(a.cover||""),link:isSafeExternalUrl(a.link)?a.link:""
   })):[];
-  return {description:String(x.description||""),plot:String(x.plot||""),creator:String(x.creator||""),
+  return {coverRef:photoKey.test(x.coverRef)?x.coverRef:"",description:String(x.description||""),plot:String(x.plot||""),creator:String(x.creator||""),
     mediaYear:String(x.mediaYear||""),albums:clean(x.albums),tracks:clean(x.tracks),
     events:Array.isArray(x.events)?x.events.filter(e=>typeof e==="string").slice(0,25):[]};
 }
@@ -24,6 +24,23 @@ function musicRow(list,x={}){
     const input=element("input");
     input.placeholder=name;input.setAttribute("aria-label",name);input.dataset.prop=key;input.value=x[key]||"";
     if(key==="cover"||key==="link") input.type="url";
+    if(key==="cover"){
+      const file=element("input");file.type="file";file.hidden=true;file.accept="image/png,image/jpeg,image/webp";
+      const pick=action("Фото",()=>file.click(),"btn btn-secondary btn-compact");
+      const local=element("input");local.type="hidden";local.dataset.prop="coverRef";local.value=x.coverRef||"";
+      if(isLocalCoverValue(x.cover)){input.value="";input.dataset.local=x.cover;input.placeholder="Локальная обложка"}
+      input.oninput=()=>{delete input.dataset.local;local.value=""};
+      file.onchange=async()=>{
+        if(!file.files[0])return;
+        pick.disabled=true;
+        try{
+          const blob=await encodeLocalImage(file.files[0],1440);
+          input.dataset.local=await blobToDataUrl(blob);input.value="";input.placeholder="Фото выбрано";
+          local.value=await DriveImages.ref(blob);
+        }catch{showToast("Не удалось обработать фото")}finally{pick.disabled=false}
+      };
+      row.append(local,pick,file);
+    }
     row.append(input);
   }
   row.append(action("×",()=>row.remove()));list.append(row);
@@ -88,7 +105,7 @@ function readMedia(type){
   const values={};
   byId(type+"Extra").querySelectorAll("[data-extra]").forEach(i=>values[i.dataset.extra]=i.value.trim());
   if(type==="music") for(const k of ["albums","tracks"])
-    values[k]=Array.from(byId(k).children,row=>Object.fromEntries(Array.from(row.querySelectorAll("input"),i=>[i.dataset.prop,i.value])));
+    values[k]=Array.from(byId(k).children,row=>Object.fromEntries(Array.from(row.querySelectorAll("input[data-prop]"),i=>[i.dataset.prop,i.dataset.local||i.value])));
   return mediaFields(values);
 }
 const palette=new Map();

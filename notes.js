@@ -702,6 +702,7 @@ function scheduleNoteAutosave() {
 
 let pendingNoteWrite = null;
 async function savePendingNotes() {
+  if (typeof Journal!=="undefined" && !await Journal.flush()) return false;
   if (pendingNoteWrite) await pendingNoteWrite;
   if (noteHasUnsavedChanges) await flushNoteAutosave();
   return !noteHasUnsavedChanges && !pendingNoteWrite;

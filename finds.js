@@ -19,7 +19,7 @@ function normalizeFind(x) {
     deletedAt:toIsoTimestamp(x.deletedAt), parent:String(x.parent||""),
     icon:String(x.icon||"◇"), color:/^#[a-f0-9]{6}$/i.test(x.color)?x.color:"#829bc8",
     pinned:!!x.pinned, tag:String(x.tag||""), description:String(x.description||""),
-    review:String(x.review||""), cover:sanitizeCoverUrl(x.cover||"")};
+    review:String(x.review||""),coverRef:photoKey.test(x.coverRef)?x.coverRef:"", cover:sanitizeCoverUrl(x.cover||"")};
 }
 function folderPath(id, map=new Map(folders().map(f=>[f.id,f]))) {
   const seen=new Set(), path=[];
@@ -35,6 +35,7 @@ function canNest(id,parent){
 }
 async function storeFind(x){
   if(!canNest(x.id,x.parent)) return showToast("Выбери другую папку");
+  await DriveImages.prepare(x,finds.find(f=>f.id===x.id));
   const next=[x,...finds.filter(f=>f.id!==x.id)];
   if(!await persistPutItem("finds",x,next)) return showToast("Не удалось сохранить");
   finds=next;
@@ -66,13 +67,20 @@ function editFind(x={},folder=x.kind==="folder"){
   }
   const title=field("title","Название");
   title.required=folder;
-  let url;
+  let url,photo,preview,removeLocal;
   if(folder){
     field("icon","Значок").placeholder="◇";
     field("color","Цвет","color").value=x.color||"#829bc8";
   }else{
     url=field("link","Ссылка · можно оставить только название","url");
-    field("cover","Адрес превью","url");
+    preview=field("cover","Адрес превью","url");
+    if(isLocalCoverValue(x.cover)){
+      preview.value="";
+      removeLocal=field("discardImage","Убрать сохранённое фото","checkbox");
+    }
+    photo=element("input");
+    photo.type="file";photo.accept="image/png,image/jpeg,image/webp";
+    form.append(element("small","Или фото с устройства · переносится через JSON"),photo);
     field("description","Описание","area");
     field("review","Мой комментарий","area");
     field("tag","Теги через запятую");
@@ -91,7 +99,12 @@ function editFind(x={},folder=x.kind==="folder"){
     if(!title.value.trim()&&!url?.value.trim()) return title.focus();
     if(url?.value&&!isSafeExternalUrl(url.value)) return url.focus();
     submit.disabled=true;
-    try{await storeFind(normalizeFind({...x,...Object.fromEntries(new FormData(form)),kind:folder?"folder":"find",updatedAt:nowIso()}))}
+    try{
+      const fields=Object.fromEntries(new FormData(form));
+      if(photo?.files[0])fields.cover=await blobToDataUrl(await encodeLocalImage(photo.files[0],1440));
+      else if(!fields.cover&&!removeLocal?.checked&&isLocalCoverValue(x.cover))fields.cover=x.cover;
+      await storeFind(normalizeFind({...x,...fields,kind:folder?"folder":"find",updatedAt:nowIso()}));
+    }catch{showToast("Не удалось сохранить находку. Проверь поля и файл.")}
     finally{submit.disabled=false}
   };
   title.focus();

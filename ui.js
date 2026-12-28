@@ -881,68 +881,45 @@ function updateImagePreview(imgEl, placeholderEl, url) {
   }
 }
 
-function handleUploadFile(file, section) {
-  const reader = new FileReader();
-  reader.onload = () => {
-    const img = new Image();
-    img.onload = () => {
-      const maxWidth = 720;
-      const scale = img.width > maxWidth ? maxWidth / img.width : 1;
-      const width = Math.round(img.width * scale);
-      const height = Math.round(img.height * scale);
-
-      const canvas = document.createElement("canvas");
-      canvas.width = width;
-      canvas.height = height;
-      const ctx = canvas.getContext("2d");
-      ctx.fillStyle = "#161920";
-      ctx.fillRect(0, 0, width, height);
-      ctx.drawImage(img, 0, 0, width, height);
-
-      canvas.toBlob(
-        (blob) => {
-          if (!blob) return;
-          if (section === "movies") {
-            clearPendingMovieUpload();
-            uploadedMovieBlob = blob;
-            uploadedMoviePreviewUrl = URL.createObjectURL(blob);
-            dom.posterUrlInput.value = "";
-            dom.posterUrlInput.placeholder = "Загружен постер с ПК";
-            updateImagePreview(dom.posterPreviewImg, dom.posterPlaceholder, uploadedMoviePreviewUrl);
-            showToast("Постер загружен");
-          } else if (section === "music") {
-            clearPendingMusicUpload();
-            uploadedMusicBlob = blob;
-            uploadedMusicPreviewUrl = URL.createObjectURL(blob);
-            dom.musicCoverUrlInput.value = "";
-            dom.musicCoverUrlInput.placeholder = "Загружена обложка с ПК";
-            updateImagePreview(dom.musicCoverPreviewImg, dom.musicCoverPlaceholder, uploadedMusicPreviewUrl);
-            showToast("Обложка загружена");
-          } else if (section === "books") {
-            clearPendingBookUpload();
-            uploadedBookBlob = blob;
-            uploadedBookPreviewUrl = URL.createObjectURL(blob);
-            dom.bookCoverUrlInput.value = "";
-            dom.bookCoverUrlInput.placeholder = "Загружена обложка с ПК";
-            updateImagePreview(dom.bookCoverPreviewImg, dom.bookCoverPlaceholder, uploadedBookPreviewUrl);
-            showToast("Обложка загружена");
-          } else {
-            clearPendingGameUpload();
-            uploadedGameBlob = blob;
-            uploadedGamePreviewUrl = URL.createObjectURL(blob);
-            dom.coverUrlInput.value = "";
-            dom.coverUrlInput.placeholder = "Загружена картинка с ПК";
-            updateImagePreview(dom.coverPreviewImg, dom.coverPlaceholder, uploadedGamePreviewUrl);
-            showToast("Обложка загружена");
-          }
-        },
-        "image/jpeg",
-        0.85
-      );
-    };
-    img.src = reader.result;
-  };
-  reader.readAsDataURL(file);
+async function handleUploadFile(file, section) {
+  try {
+    const blob=await encodeLocalImage(file,1440);
+    if (section === "movies") {
+      clearPendingMovieUpload();
+      uploadedMovieBlob = blob;
+      uploadedMoviePreviewUrl = URL.createObjectURL(blob);
+      dom.posterUrlInput.value = "";
+      dom.posterUrlInput.placeholder = "Загружен постер с ПК";
+      updateImagePreview(dom.posterPreviewImg, dom.posterPlaceholder, uploadedMoviePreviewUrl);
+      showToast("Постер загружен");
+    } else if (section === "music") {
+      clearPendingMusicUpload();
+      uploadedMusicBlob = blob;
+      uploadedMusicPreviewUrl = URL.createObjectURL(blob);
+      dom.musicCoverUrlInput.value = "";
+      dom.musicCoverUrlInput.placeholder = "Загружена обложка с ПК";
+      updateImagePreview(dom.musicCoverPreviewImg, dom.musicCoverPlaceholder, uploadedMusicPreviewUrl);
+      showToast("Обложка загружена");
+    } else if (section === "books") {
+      clearPendingBookUpload();
+      uploadedBookBlob = blob;
+      uploadedBookPreviewUrl = URL.createObjectURL(blob);
+      dom.bookCoverUrlInput.value = "";
+      dom.bookCoverUrlInput.placeholder = "Загружена обложка с ПК";
+      updateImagePreview(dom.bookCoverPreviewImg, dom.bookCoverPlaceholder, uploadedBookPreviewUrl);
+      showToast("Обложка загружена");
+    } else {
+      clearPendingGameUpload();
+      uploadedGameBlob = blob;
+      uploadedGamePreviewUrl = URL.createObjectURL(blob);
+      dom.coverUrlInput.value = "";
+      dom.coverUrlInput.placeholder = "Загружена картинка с ПК";
+      updateImagePreview(dom.coverPreviewImg, dom.coverPlaceholder, uploadedGamePreviewUrl);
+      showToast("Обложка загружена");
+    }
+  } catch {
+    showToast("Не удалось обработать обложку. Выбери JPEG, PNG или WebP.");
+  }
 }
 function renderExternalLinks(container, links) {
   container.innerHTML = "";

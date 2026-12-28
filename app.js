@@ -5,7 +5,7 @@ let books = [];
 let notes = [];
 let settings = loadSettings();
 
-let currentSection = ["movies", "music", "books", "notes", "finds"].includes(settings.lastSection) ? settings.lastSection : "games";
+let currentSection = ["movies", "music", "books", "notes", "finds", "diary"].includes(settings.lastSection) ? settings.lastSection : "games";
 let currentGameMode = settings.lastMode === "session" ? "session" : "story";
 let currentMovieMode = settings.lastMovieMode === "series" ? "series" : "movie";
 let currentMusicFolder = "all";
@@ -80,11 +80,14 @@ async function init() {
   movies = result.movies;
   music = result.music || [];
   books = result.books || [];
+  diary=result.diary||[];
+  await Journal.init();
   finds = result.finds || [];
   notes = result.notes || [];
   if (typeof initNotesWorkspace === "function") initNotesWorkspace();
   initExplore();
   initMedia();
+  DriveImages.bind();
   byId("randomMemory").onclick=()=>{closeRandomModal();memoryMenu()};
   if (usingIndexedDB) {
     CloudSyncAdapter.initAuthListener();
@@ -430,7 +433,7 @@ function bindEvents() {
 
   dom.sidebarNav.querySelectorAll("[data-section]").forEach((btn) => {
     btn.addEventListener("click", async () => {
-      if (currentSection === "notes" && !await savePendingNotes()) return;
+      if (!await savePendingNotes()) return;
       setCurrentSection(btn.dataset.section);
       closeSidebar();
     });
@@ -451,7 +454,8 @@ function bindEvents() {
     closeSidebar();
     openSettingsModal();
   });
-  document.getElementById("sidebarTrashBtn").addEventListener("click", () => {
+  document.getElementById("sidebarTrashBtn").addEventListener("click", async () => {
+    if(!await savePendingNotes())return;
     closeSidebar();
     openTrashModal();
   });
@@ -646,6 +650,7 @@ function bindEvents() {
 
     if (e.key === "/") {
       e.preventDefault();
+      if(currentSection==="diary")return Journal.focusSearch();
       if(currentSection==="finds")return byId("findsWorkspace").querySelector("input").focus();
       if (currentSection === "notes" && dom.notesSearchInput) {
         dom.notesSearchInput.focus();
@@ -990,8 +995,9 @@ function setCurrentSort(sortVal) {
 }
 
 function setCurrentSection(section) {
-  const next = ["movies", "music", "books", "notes", "finds"].includes(section) ? section : "games";
+  const next = ["movies", "music", "books", "notes", "finds", "diary"].includes(section) ? section : "games";
   if (currentSection === next) return;
+  if(currentSection==="diary" && Journal.busy())return Journal.flush().then(ok=>{if(ok)setCurrentSection(section)});
   if (currentSection === "notes" && typeof flushNoteAutosave === "function") {
     flushNoteAutosave();
   }
@@ -1043,18 +1049,24 @@ function setMovieMode(mode) {
 
 function renderAll() {
   syncView();
-  const finding=currentSection==="finds";
-  byId("findsWorkspace").hidden=!finding;
+  const writing=currentSection==="diary";
+  const finding=currentSection==="finds"||writing;
+  byId("diaryWorkspace").hidden=!writing;
+  byId("diaryCount").textContent=diary.filter(x=>!x.deletedAt).length;
+  if(!writing)Journal.leave();
+  byId("findsWorkspace").hidden=!finding||writing;
   byId("findCount").textContent=liveFinds().filter(x=>x.kind==="find").length;
   for (const id of ["resetDemoBtn","clearAllBtn","exportCsvBtn","sidebarStatsBtn","sidebarBulkBtn"]) {
     if(byId(id)) byId(id).disabled=finding;
   }
   if(finding){
-    document.body.dataset.section="finds";
+    document.body.dataset.section=currentSection;
     document.body.classList.remove("is-notes-section");
     renderSidebarState();
-    dom.openAddLabel.textContent="Добавить находку";
+    dom.openAddLabel.textContent=writing?"Сегодня":"Добавить находку";
+    dom.statsSummary.textContent=writing?"Дневник":"Находки";
     for(const el of [dom.gameModeSwitcher,dom.movieModeSwitcher,dom.musicFolderBar,dom.notesWorkspace,dom.toolbar,dom.itemsContainer]) el.hidden=true;
+    if(writing){Journal.render();return}
     renderFinds();return;
   }
   document.body.dataset.section = currentSection;
@@ -1840,6 +1852,7 @@ async function handleBulkAddSubmit(e) {
 // ==========================================
 
 function renderItems() {
+  if(currentSection==="diary")return Journal.render();
   if(currentSection==="finds")return renderFinds();
   updateResetFiltersButton();
   closeRatingPopover();
@@ -2183,6 +2196,7 @@ function renderQuickGenreChips(section) {
 // ==========================================
 
 function openActiveAddModal(id) {
+  if(currentSection==="diary")return Journal.go(getLocalIsoDate(),true);
   if(currentSection==="finds")return editFind();
   if (currentSection === "movies") {
     openMovieModal(id);

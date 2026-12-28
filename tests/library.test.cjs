@@ -5,7 +5,7 @@ const vm = require("node:vm");
 const fs = require("node:fs");
 const path = require("node:path");
 const context = vm.createContext({URL,Blob, console, setTimeout, clearTimeout});
-for (const name of ["data","storage","library","finds","media","explore","backup","sync"]) {
+for (const name of ["data","storage","journal","library","finds","media","explore","backup","sync"]) {
   vm.runInContext(fs.readFileSync(path.join(__dirname,"..",name+".js"),"utf8"),context);
 }
 
@@ -60,7 +60,7 @@ test("Транзакция сохраняет параллельные изме�
     games:[{id:"local",title:"Mine"}],music:[],movies:[],books:[],notes:[],musicFolders:[]
   });
   assert.equal(writes.games.items.length,2);
-  assert.equal(Object.keys(writes).length,7);
+  assert.equal(Object.keys(writes).length,8);
 });
 
 test("Позиция и зум обложки сохраняются и безопасно нормализуются",()=>{
@@ -95,7 +95,7 @@ test("Папку нельзя переместить в саму себя или
   assert.equal(context.canNest("b","a"),true);
   assert.equal(context.folderPath("b").map(x=>x.title).join("/"),"A/B");
 });
-test("JSON 7 переносит альбомы и вложенные находки, старый импорт их не удаляет",async()=>{
+test("JSON 8 переносит альбомы и вложенные находки, старый импорт их не удаляет",async()=>{
   context.getMusicFolders=()=>[];
   context.settings={};
   context.music=[{id:"band",title:"Band",albums:[{title:"Disc"}],tracks:[{title:"Song"}],review:"Личное"}];
@@ -245,4 +245,198 @@ test("Обновление требует явного действия и ус�
   assert.equal(reloads,0);
   events.controllerchange();
   assert.equal(reloads,1);
+});
+
+function dayRecord(text,id="2026-12-28"){
+  return context.reviseDay(null,{id,doc:{type:"doc",content:[{type:"paragraph",content:[{type:"text",text,marks:[{type:"bold"}]}]}]}});
+}
+test("Облачная копия не содержит локальных изображений альбомов",()=>{
+  const album={title:"А",year:"2021",cover:"data:image/png;base64,QQ=="};
+  const [remote]=context.stripLocalCoversForCloud([{albums:[album]}]);
+  assert.equal(remote.albums[0].cover,"");
+  context.preserveAlbumImages({albums:[album]},remote);
+  assert.equal(remote.albums[0].cover,album.cover);
+});
+test("Местные даты на границе месяца, високосного дня и года",()=>{
+  assert.equal(context.shiftDay("2026-01-01",-1),"2025-12-31");
+  assert.equal(context.shiftDay("2024-03-01",-1),"2024-02-29");
+  assert.throws(()=>dayRecord("x","2025-02-29"));
+});
+test("Параллельное создание за один день не теряет вторую версию",()=>{
+  const a=dayRecord("Первый"),b=dayRecord("Второй");
+  const merged=context.mergeDiary([a],[b]);
+  assert.equal(merged.length,1);
+  assert.equal(merged[0].conflicts.length,1);
+  assert.deepEqual(context.mergeDiary([b],[a]),merged);
+  assert.deepEqual(context.mergeDiary([a],merged),merged);
+  assert.notEqual(context.pageText(merged[0].doc),context.pageText(merged[0].conflicts[0].doc));
+});
+test("Обычное сохранение дня, избранное и история без ложного конфликта",()=>{
+  const a=dayRecord("Начало");
+  let b=context.reviseDay(a,{favorite:true,title:"Вечер"},true);
+  assert.equal(context.mergeDiary([b],[a])[0].favorite,true);
+  assert.equal(context.mergeDiary([a],[b])[0].conflicts.length,0);
+  for(let i=0;i<11;i++)b=context.reviseDay(b,{title:"Пункт "+i},true);
+  assert.equal(b.history.length,8);
+  assert.equal(b.history[0].title,"Пункт 9");
+});
+test("При импорте не остаётся произвольной разметки, обработчиков и опасных ссылок",()=>{
+  const x=dayRecord("<script>ok</script>");
+  const span=x.doc.content[0].content[0];
+  span.marks.push({type:"link",attrs:{href:"javascript:void(0)"}},{type:"strike",attrs:{onclick:"bad"}});
+  const clean=context.normalizeDiary(x);
+  assert.equal(JSON.stringify(clean).includes("javascript:"),false);
+  assert.equal(JSON.stringify(clean).includes("onclick"),false);
+  assert.equal(context.pageText(clean.doc),"<script>ok</script>");
+  assert.throws(()=>context.cleanPage({type:"doc",content:[{type:"script"}]}));
+});
+test("Фото и подписи в тексте, истории и конфликтах используют одни и те же файлы",()=>{
+  const x=dayRecord("Снег");
+  for(let i=0;i<120;i++)x.doc.content.push({type:"photo",attrs:{id:i.toString(16).padStart(64,"0"),caption:"Парк "+i}});
+  const b=context.reviseDay(x,{doc:vm.runInContext("emptyPage()",context)},true);
+  assert.equal(context.journalPhotoIds([x,b]).size,120);
+  assert.ok(context.pageText(b.history[0].doc).includes("Парк 119"));
+  assert.throws(()=>context.cleanPage({type:"doc",content:[{type:"photo",attrs:{id:"https://example.org/"}}]}));
+});
+test("Длинный дневник, две независимые правки, читатель старой схемы и потерянная часть",async()=>{
+  const docs=new Map();
+  const tx={get:async k=>({data:()=>docs.get(k)}),set:(k,v)=>docs.set(k,v),delete:k=>docs.delete(k)};
+  const api={doc:(_, ...p)=>p.at(-1),runTransaction:(_,fn)=>fn(tx)};
+  const base=dayRecord("Основа");
+  const a=context.reviseDay(base,{doc:dayRecord("🌲снег".repeat(93000)).doc});
+  const b=context.reviseDay(base,{title:"Телефон"});
+  for(const row of [a,b])await context.commitCloudLibrary({},api,"demo",{diary:[row]});
+  assert.ok(docs.get("diary").pages>1);
+  docs.set("pagination",{});
+  const {data}=await context.readCloudLibrary(tx,k=>k);
+  const day=data.diary.items[0];
+  assert.equal(day.conflicts.length,1);
+  assert.ok([day,...day.conflicts].some(v=>context.pageText(v.doc)===context.pageText(a.doc)));
+  for(const doc of docs.values())assert.ok(Buffer.byteLength(JSON.stringify(doc))<1048576);
+  docs.delete("diary-1");
+  await assert.rejects(context.readCloudLibrary(tx,k=>k),/Неполная/);
+});
+test("Корзина и окончательное удаление дневника выдерживают старую синхронизацию",()=>{
+  const x=dayRecord("Сегодня");
+  const deleted=context.reviseDay(x,{deletedAt:context.nowIso()},true);
+  assert.ok(context.mergeDiary([deleted],[x])[0].deletedAt);
+  const restored=context.reviseDay(deleted,{deletedAt:null},true);
+  assert.equal(context.mergeDiary([deleted],[restored])[0].deletedAt,null);
+  const marker=context.purgeRecord(deleted);
+  assert.ok(context.mergeDiary([marker],[x])[0].purged);
+});
+test("Дневник в JSON, импорт до версии 8 и откат записи при сбое",async()=>{
+  const d=dayRecord("Тест экспорта");
+  context.persistLibrary=async()=>true;
+  context.diaryRows=[d];
+  vm.runInContext("diary=diaryRows",context);
+  const json=JSON.stringify(await context.buildJsonBackupPayload());
+  assert.equal(JSON.parse(json).version,8);
+  const load=async text=>{
+    context.handleImportJsonFile({target:{files:[text]}});
+    await context.applyPendingImport("replace");
+  };
+  vm.runInContext("diary=[]",context);
+  await load(json);
+  await load('{"version":7,"books":[{"title":"Книга"}]}');
+  assert.equal(vm.runInContext("pageText(diary[0].doc)",context),"Тест экспорта");
+  context.persistLibrary=async()=>false;
+  assert.equal(await context.applyCloudData({diary:[dayRecord("Вчера","2026-12-27")]}),false);
+  assert.equal(vm.runInContext("diary.length",context),1);
+});
+
+test("Черновик переживает ошибку записи, повторный запуск сохраняет его один раз",async()=>{
+  const key="playlog-diary-draft-demo";
+  const storage={[key]:JSON.stringify(dayRecord("Не потерять")),getItem(k){return this[k]},removeItem(k){delete this[k]}};
+  const app=vm.createContext({URL,Blob,localStorage:storage,byId(){},window:{addEventListener(){}},
+    document:{addEventListener(){}},showToast(){},console});
+  for(const f of ["storage","library","journal","diary"])vm.runInContext(fs.readFileSync(path.join(__dirname,"..",f+".js"),"utf8"),app);
+  app.persistPutItem=async()=>false;
+  await vm.runInContext("Journal.init()",app);
+  assert.ok(storage[key]);
+  assert.equal(vm.runInContext("diary.length",app),0);
+  app.persistPutItem=async()=>true;
+  await vm.runInContext("Journal.init()",app);
+  assert.equal(storage[key],undefined);
+  assert.equal(vm.runInContext("pageText(diary[0].doc)",app),"Не потерять");
+  await vm.runInContext("Journal.init()",app);
+  assert.equal(vm.runInContext("diary.length",app),1);
+});
+
+test("Поздняя правка старой копии не воскрешает окончательно удалённый день",()=>{
+  const old=dayRecord("Старая версия");
+  const marker=context.purgeRecord(old,"2026-12-01T00:00:00.000Z");
+  old.createdAt="2026-11-01T00:00:00.000Z";
+  old.updatedAt="2026-12-11T00:00:00.000Z";
+  assert.ok(context.mergeDiary([old],[marker])[0].purged);
+  old.createdAt=old.updatedAt;
+  assert.ok(!context.mergeDiary([marker],[old])[0].purged);
+});
+
+test("Drive · только новые фото, один файл для всех разделов, проверка скачивания и отключение",async()=>{
+  const flags=new Map(),buttons={},files=new Map(),local=new Map();
+  const account={uid:"test"}, image=new Blob(["demo"],{type:"image/webp"});
+  let calls=0,uploads=0,scope;
+  const app=vm.createContext({
+    crypto:require("node:crypto").webcrypto,Blob,URL,URLSearchParams,Response,AbortSignal,console,
+    setTimeout,navigator:{onLine:true},currentFirebaseUser:account,diary:[],games:[],books:[],movies:[],music:[],finds:[],notes:[],
+    currentSection:"diary",syncInProgress:false,window:{dispatchEvent(){}},CustomEvent:class{},
+    byId:id=>buttons[id]??={},getLsFlag:k=>flags.get(k),setLsFlag:(k,v)=>flags.set(k,v),
+    ensureFirebase:async()=>({auth:{currentUser:account},authMod:{
+      GoogleAuthProvider:class{addScope(x){scope=x}setCustomParameters(){}static credentialFromResult(){return {accessToken:"demo-token"}}},
+      reauthenticateWithPopup:async()=>({user:account})}}),
+    isLocalCoverValue:context.isLocalCoverValue,dataUrlToBlob:v=>v?image:null,blobToDataUrl:async()=>"data:image/webp;base64,ZGVtbw==",
+    persistPutItem:async()=>true,revokeCoverObjectUrl(){},
+    fetch:async(url,opts)=>{
+      calls++;
+      assert.equal(opts.headers.Authorization,"Bearer demo-token");
+      if(opts.method==="POST"){
+        const body=await opts.body.text();
+        assert.ok(body.includes('"parents":["appDataFolder"]'));
+        assert.ok(body.includes('"mimeType":"image/webp"'));
+        assert.ok(!body.includes("Личная запись"));
+        files.set(body.match(/pl-[a-f0-9]{64}/)[0],image);uploads++;
+        return new Response("{}");
+      }
+      if(url.endsWith("alt=media"))return new Response(image);
+      assert.ok(url.includes("spaces=appDataFolder"));
+      return Response.json({files:[...files.keys()].map(name=>({id:"remote",name}))});
+    }
+  });
+  for(const name of ["journal","drive"])vm.runInContext(fs.readFileSync(path.join(__dirname,"../"+name+".js"),"utf8"),app);
+  const drive=vm.runInContext("DriveImages",app);
+  app.getAttachment=async id=>local.get(id);
+  app.putAttachment=async(blob,id)=>local.set(id,blob);
+  drive.bind();
+  await drive.remember(image);
+  assert.equal(await drive.ref(image),"");
+  assert.equal(calls,0);
+  await buttons.driveConnect.onclick();
+  assert.ok(scope.endsWith("/drive.appdata"));
+  assert.equal(await drive.ref(image),"");
+  await drive.remember(image);
+  const id=await drive.ref(image);
+  assert.equal(id.length,64);
+  for(const section of ["games","books","movies","music","finds"]){
+    const row={id:section,cover:image};
+    await drive.prepare(row);assert.equal(row.coverRef,id);
+    app[section].push(row);
+  }
+  app.music[0].albums=[{title:"Album",coverRef:id}];
+  app.notes=[{id:"n",pictureRefs:[id],pictures:[]}];
+  app.diary=[{title:"Личная запись",doc:{type:"photo",attrs:{id}}}];
+  vm.runInContext("diary=globalThis.diary",app);
+  local.set(id,image);
+  await drive.run();
+  assert.equal(uploads,1);
+  local.clear();app.games[0].cover="";
+  await drive.run();
+  assert.equal(uploads,1);
+  assert.equal(await app.games[0].cover.text(),"demo");
+  assert.equal(await local.get(id).text(),"demo");
+  assert.equal(app.notes[0].pictures.length,1);
+  assert.ok(app.music[0].albums[0].cover.startsWith("data:image/"));
+  assert.ok(![...flags.values()].includes("demo-token"));
+  buttons.driveStop.onclick();const count=calls;
+  await drive.run();assert.equal(calls,count);
 });

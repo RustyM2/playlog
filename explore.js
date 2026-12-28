@@ -1,5 +1,5 @@
 const byId = id => document.getElementById(id);
-const sectionNames = {games:"Игры", movies:"Кино", music:"Музыка", books:"Книги", finds:"Находки", notes:"Заметки"};
+const sectionNames = {games:"Игры", movies:"Кино", music:"Музыка", books:"Книги", diary:"Дневник", finds:"Находки", notes:"Заметки"};
 
 function element(tag, text = "", cls = "") {
   const el = document.createElement(tag);
@@ -84,6 +84,7 @@ function searchEverywhere(query = "", insert = false) {
         if(results.childElementCount>=100){results.append(element("small","Первые 100 записей · уточни запрос"));break}
       }
     }
+    if(queryText && !insert) for(const day of Journal.search(queryText)) results.append(action("Дневник · "+dayLabel(day.id),()=>Journal.open(day.id),"entryLink"));
     if (!results.childElementCount) results.textContent = "Совпадений нет";
   };
   field.onkeydown = e => { if (e.key === "Enter") results.firstElementChild?.click(); };
@@ -153,7 +154,7 @@ function showUniverse(name) {
   actions.append(
     action("+ Добавить сюда", () => {
       byId("explore").close();
-      const targetSec = ["notes","finds"].includes(currentSection) ? "games" : currentSection;
+      const targetSec = ["notes","finds","diary"].includes(currentSection) ? "games" : currentSection;
       if (targetSec !== currentSection) setCurrentSection(targetSec);
       openActiveAddModal(null);
       const map = { games: "gameUniverse", movies: "movieUniverse", music: "musicUniverse", books: "bookUniverse" };
@@ -328,7 +329,7 @@ function overview() {
   const all = allEntries().sort((a, b) => toTimestampMs(b.item.updatedAt) - toTimestampMs(a.item.updatedAt));
   const tiles = element("div", "", "overviewTiles");
   for (const key of libraryKeys) {
-    const count = all.filter((e) => e.section === key).length;
+    const count = key==="diary"?diary.filter(d=>!d.deletedAt).length:all.filter((e) => e.section === key).length;
     const tile = action(sectionNames[key], () => { byId("explore").close(); setCurrentSection(key); }, "entryLink");
     tile.prepend(element("strong", count));
     tiles.append(tile);
@@ -1078,7 +1079,8 @@ function showPictures(note) {
       img.style.width = "100%";
       body.append(img,action("Убрать из заметки",async()=>{
         const current = findActiveNoteById(note.id);
-        await updateNoteField(note.id,{pictures:current.pictures.filter((_,i)=>i!==index)});
+        const removed=await attachmentId(dataUrlToBlob(src));
+        await updateNoteField(note.id,{pictures:current.pictures.filter((_,i)=>i!==index),pictureRefs:(current.pictureRefs||[]).filter(id=>id!==removed)});
         showPictures(findActiveNoteById(note.id));
         byId("explore").close();
       }));
@@ -1109,10 +1111,14 @@ function noteExtras(box,note) {
   upload.onchange = async()=>{
     const file = upload.files[0];
     if (!file) return;
-    const src = await blobToDataUrl(file);
+    let src;
+    try {src=await blobToDataUrl(await encodeLocalImage(file));}
+    catch {return showToast("Не удалось обработать изображение")}
+    if(!await savePendingNotes())return;
     if (!cleanPictures([src]).length) return;
     const current = findActiveNoteById(note.id);
-    await updateNoteField(note.id,{pictures:[...(current.pictures || []),src]});
+    const id=await DriveImages.ref(src);
+    if(!current||await updateNoteField(note.id,{pictures:[...(current.pictures || []),src],pictureRefs:[...new Set([...(current.pictureRefs||[]),id].filter(Boolean))]})===false)return;
     showPictures(findActiveNoteById(note.id));
     byId("explore").close();
   };
@@ -1122,7 +1128,7 @@ function noteExtras(box,note) {
     byId("noteFolderFilter").value = folder.value.trim();
     renderNotesList();
     byId("explore").close();
-  }),element("small","Скриншоты и история остаются на устройстве и в JSON-копиях."),upload);
+  }),element("small","История хранится локально. Для переноса фото доступны JSON и Google Drive."),upload);
 }
 
 function browseSnapshot(snapshot) {
@@ -1135,6 +1141,10 @@ function browseSnapshot(snapshot) {
   field.oninput = ()=>{
     results.replaceChildren();
     for(const {section,item} of entries) {
+      if(section==="diary"){
+        if(![item.id,item.title,pageText(item.doc)].join(" ").toLowerCase().includes(field.value.trim().toLowerCase()))continue;
+        results.append(action("Дневник · "+dayLabel(item.id),()=>Journal.restore(item)));continue;
+      }
       if (![item.title,item.text].join(" ").toLowerCase().includes(field.value.trim().toLowerCase())) continue;
       results.append(action(sectionNames[section]+" · "+(item.title||item.text?.slice(0,50)||"Без названия"),async()=>{
         if(!window.confirm("Восстановить отдельной записью? Текущие данные сохранятся.")) return;

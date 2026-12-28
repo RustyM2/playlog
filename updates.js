@@ -61,7 +61,7 @@ async function setupUpdates() {
     }
     activating = true;
     try {
-      if (!await savePendingNotes()) throw Error("Сначала сохрани заметку.");
+      if (!await savePendingNotes()) throw Error("Сначала сохрани изменения.");
       if (reloadNeeded) return location.reload();
       if (!registration?.waiting) {
         activating = false;
